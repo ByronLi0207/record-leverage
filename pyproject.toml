@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling==1.28.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "record-leverage"
+version = "0.1.0"
+description = "Selection-matched record-deletion diagnostics for extreme-value return levels"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "ByronLi0207"}]
+dependencies = [
+    "numpy>=2.0,<3",
+    "scipy>=1.14,<2",
+]
+
+[project.scripts]
+record-leverage = "record_leverage.cli:main"
+
+[dependency-groups]
+dev = [
+    "lmoments3==1.0.8",
+    "markdown-it-py>=3,<5",
+    "matplotlib>=3.9,<4",
+    "pytest>=8,<10",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/record_leverage"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

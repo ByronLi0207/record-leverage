@@ -1,0 +1,16 @@
+generating_shape,model,selection,attempted,D50_reference_failures,full_fit_failures,full_support_violations,omit_fit_failures,omit_support_violations
+-0.45,gev,max,8191,0,0,1068,0,789
+-0.375,gev,max,8191,0,0,693,0,561
+-0.3,gev,max,8191,0,0,393,0,283
+-0.225,gev,max,8191,0,0,194,0,119
+-0.15,gev,max,8191,0,0,77,0,48
+-0.075,gev,max,8191,0,0,18,0,16
+0.0,gev,max,8191,0,0,4,0,5
+0.0,gumbel,max,8191,0,0,0,0,0
+0.0,gumbel,first,8191,0,0,0,0,0
+0.075,gev,max,8191,0,0,0,0,1
+0.15,gev,max,8191,0,0,1,0,0
+0.225,gev,max,8191,0,0,2,0,0
+0.3,gev,max,8191,0,0,20,0,0
+0.375,gev,max,8191,0,0,34,0,0
+0.45,gev,max,8191,0,0,43,0,0

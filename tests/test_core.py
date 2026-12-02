@@ -1,0 +1,185 @@
+"""Numerical, algebraic, and support checks for the diagnostic."""
+from __future__ import annotations
+
+import math
+
+from record_leverage.core import (
+    Fit,
+    fit_lmom,
+    fit_lmom_batch,
+    fit_mle,
+    gev_log_likelihood,
+    gev_ppf,
+    rank_p,
+    score_samples,
+)
+
+import numpy as np
+import pytest
+from scipy.stats import genextreme
+
+PERIODS = (20, 50, 100)
+
+
+@pytest.mark.parametrize("shape", (-0.6, -0.1, -1e-11, 0.0, 1e-11, 0.23, 0.6))
+def test_gev_quantile_matches_scipy_convention(shape: float) -> None:
+    probabilities = np.array([0.0, 0.001, 0.25, 0.5, 0.98, 0.99999, 1.0])
+    np.testing.assert_allclose(
+        gev_ppf(probabilities, shape),
+        genextreme.ppf(probabilities, -shape),
+        rtol=2e-12,
+        atol=2e-12,
+    )
+
+
+@pytest.mark.parametrize("probability", (math.nan, math.inf, -0.01, 1.001))
+def test_ppf_rejects_invalid_probabilities(probability: float) -> None:
+    with pytest.raises(ValueError, match="probabilit"):
+        gev_ppf(probability, 0.0)
+
+
+def test_fit_endpoints_move_with_location_and_are_open() -> None:
+    bounded = Fit(location=5.0, scale=2.0, shape=-0.25, slope=0.25)
+    assert bounded.upper_endpoint(time=2.0) == 13.5
+    assert bounded.support_contains(13.49, time=2.0)
+    assert not bounded.support_contains(13.5, time=2.0)
+    assert not bounded.support_contains(math.nan)
+    assert Fit(5.0, 2.0, 0.25).upper_endpoint() == math.inf
+    assert not Fit(5.0, 2.0, 0.25).support_contains(-3.0)
+    assert Fit(5.0, 2.0, 0.25).support_contains(-2.99)
+
+
+def test_return_level_uses_requested_time_and_extreme_period() -> None:
+    fit = Fit(location=2.0, scale=3.0, shape=0.0, slope=0.4)
+    period = 1e100
+    assert fit.return_level(period, time=-1.5) == pytest.approx(
+        2.0 - 0.6 + 3.0 * math.log(period)
+    )
+    with pytest.raises(ValueError, match="period"):
+        fit.return_level(1.0)
+
+
+def test_lmom_of_uniform_grid_and_invalid_rows() -> None:
+    sample = np.arange(1.0, 9.0)
+    gumbel = fit_lmom(sample, "gumbel")
+    expected_lscale = float(np.mean([b - a for a in sample for b in sample if b > a])) / 2
+    assert gumbel.scale == pytest.approx(expected_lscale / math.log(2.0))
+    assert gumbel.location + np.euler_gamma * gumbel.scale == pytest.approx(4.5)
+
+    batch = fit_lmom_batch(np.stack([sample, np.zeros(8), np.full(8, math.nan)]))
+    scalar = fit_lmom(sample)
+    np.testing.assert_allclose(batch[0], [scalar.location, scalar.scale, scalar.shape])
+    assert np.isnan(batch[1:]).all()
+    with pytest.raises(ValueError, match="[Ll].moment"):
+        fit_lmom(np.zeros(8))
+    with pytest.raises(ValueError, match="finite"):
+        fit_lmom([0.0, 1.0, math.nan])
+
+
+def test_model_and_selection_names_are_checked() -> None:
+    with pytest.raises(ValueError, match="model"):
+        fit_lmom([0.0, 1.0, 2.0, 3.0], "gaussian")
+    with pytest.raises(ValueError, match="selection"):
+        score_samples([[0.0, 1.0, 2.0, 3.0]], PERIODS, selection="minimum")
+
+
+def test_representable_lskew_near_lower_limit_still_fits() -> None:
+    fitted = fit_lmom([0.0, 1.0, 1.0 + 1e-15])
+    assert fitted.shape < -48
+    assert fitted.scale > 0
+
+
+@pytest.mark.parametrize("model", ("gumbel", "gev"))
+def test_batch_scores_match_separate_refits_with_tied_maxima(model: str) -> None:
+    values = np.array([6.0, 1.0, 8.0, 3.0, 4.0, 8.0, 5.0, 2.0])
+    for selection, missing in (("max", 2), ("first", 0)):
+        full = fit_lmom(values, model)
+        withheld = fit_lmom(np.delete(values, missing), model)
+        expected = [
+            (full.return_level(period) - withheld.return_level(period)) / full.scale
+            for period in PERIODS
+        ]
+        expected += [(8.0 - full.location) / full.scale, 0.0]
+        scores = score_samples(values[None, :], PERIODS, model, selection)
+        np.testing.assert_allclose(scores[0], expected, atol=2e-12)
+        transformed = score_samples((405.0 + 1.75 * values)[None, :], PERIODS, model, selection)
+        np.testing.assert_allclose(transformed, scores, atol=2e-12)
+
+
+def test_bad_withheld_fit_does_not_invalidate_full_sample_baselines() -> None:
+    samples = [[0.0, 0.0, 0.0, 0.0, 1.0], [0.0, 1.0, 2.0, 3.0, math.nan]]
+    actual = score_samples(samples, PERIODS, "gumbel")
+    assert np.isnan(actual[0, :3]).all()
+    assert np.isfinite(actual[0, 3:]).all()
+    assert np.isnan(actual[1]).all()
+
+
+def test_paired_computation_is_stable_with_a_large_common_offset() -> None:
+    values = np.arange(8.0)[None, :] / 8
+    original = score_samples(values, PERIODS)
+    shifted = score_samples(values + 2**48, PERIODS)
+    np.testing.assert_allclose(shifted, original, atol=1e-12)
+
+
+def test_lmom_gumbel_affine_identity_and_ranks() -> None:
+    n = 70
+    samples = np.random.default_rng(1410).gumbel(size=(40, n))
+    fitted = fit_lmom_batch(samples, "gumbel")
+    w = (samples.max(axis=1) - samples.mean(axis=1)) / fitted[:, 1]
+    scores = score_samples(samples, PERIODS, "gumbel")
+    for index, period in enumerate(PERIODS):
+        a = -math.log(-math.log1p(-1.0 / period)) - np.euler_gamma
+        coefficient = 1.0 / (n - 1) + n * a / ((n - 1) * (n - 2) * math.log(2.0))
+        expected = coefficient * w - 2.0 * a / (n - 2)
+        np.testing.assert_allclose(scores[:, index], expected, atol=1e-12)
+        np.testing.assert_array_equal(np.argsort(scores[:, index]), np.argsort(w))
+
+
+def test_monte_carlo_rank_counts_ties_and_failed_references() -> None:
+    assert rank_p([0.0, 2.0, 2.0, math.nan], 2.0) == 4 / 5
+    assert rank_p([0.0, 2.0, 2.0, math.nan], 3.0) == 2 / 5
+    assert rank_p([0.0, math.inf, -math.inf], 3.0) == 3 / 4
+    assert math.isnan(rank_p([0.0], math.nan))
+    with pytest.raises(ValueError, match="reference"):
+        rank_p([], 1.0)
+
+
+def test_support_constrained_mle_compares_with_reference() -> None:
+    sample = genextreme.rvs(0.21, loc=19.0, scale=2.5, size=130, random_state=2468)
+    fitted = fit_mle(sample)
+    assert all(fitted.support_contains(value) for value in sample)
+    independent_shape, independent_loc, independent_scale = genextreme.fit(sample)
+    independent = genextreme.logpdf(sample, independent_shape, independent_loc, independent_scale)
+    actual = genextreme.logpdf(sample, -fitted.shape, fitted.location, fitted.scale)
+    assert float(actual.sum()) >= float(independent.sum()) - 1e-6
+
+
+def test_fixed_shape_profile_matches_full_fit_at_its_shape() -> None:
+    times = np.linspace(-1.0, 1.0, 85)
+    sample = 15.0 + 0.5 * times + genextreme.rvs(0.12, size=times.size, random_state=379)
+    best = fit_mle(sample, times)
+    profile = fit_mle(sample, times, shape=best.shape)
+    assert profile.shape == best.shape
+    assert gev_log_likelihood(profile, sample, times) == pytest.approx(
+        gev_log_likelihood(best, sample, times), abs=1e-7
+    )
+    assert gev_log_likelihood(best, sample, times) == pytest.approx(float(genextreme.logpdf(
+        sample, -best.shape, best.location + best.slope * times, best.scale
+    ).sum()), abs=1e-9)
+    unsupported = Fit(0.0, 1.0, -0.25)
+    assert gev_log_likelihood(unsupported, [0.0, 4.0]) == -math.inf
+    with pytest.raises(ValueError, match="[Ss]hape"):
+        fit_mle(sample, shape=0.6)
+
+
+def test_location_trend_estimation_respects_time_specific_support() -> None:
+    times = np.linspace(-1.0, 1.0, 120)
+    noise = genextreme.rvs(0.15, size=times.size, random_state=855)
+    sample = 20.0 + 2.7 * times + 0.7 * noise
+    fitted = fit_mle(sample, times)
+    assert 2.2 < fitted.slope < 3.1
+    assert all(fitted.support_contains(value, time) for value, time in zip(sample, times))
+    with pytest.raises(ValueError, match="times"):
+        fit_mle(sample, np.zeros(times.size))
+    with pytest.raises(ValueError, match="values"):
+        fit_mle([0.0, 0.0, 0.0, 0.0])

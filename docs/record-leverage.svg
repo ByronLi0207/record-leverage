@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="555" viewBox="0 0 1200 555" role="img" aria-labelledby="title description">
+  <title id="title">Record Leverage — a heat-record deletion replay</title>
+  <desc id="description">The 50-year levels with and without the 2021 record. The Gumbel and GEV L-moment shifts are +0.666 and +1.137 degrees Celsius. The GEV L-moment fit excludes the measured record from its support.</desc>
+  <style>
+    text { font-family: system-ui, -apple-system, sans-serif; }
+    .serif { font-family: Georgia, "Times New Roman", serif; font-weight: normal; }
+    .row-name, .row-value { font-size: 18px; font-weight: 680; }
+    .levels, .small { font-size: 13px; font-variant-numeric: tabular-nums; }
+    .header { font-size: 14px; font-weight: 680; }
+    .levels, .header, .axis { fill: #5b594d; }
+    .axis { font-size: 13px; }
+  </style>
+  <rect width="1200" height="555" rx="19" fill="#f2eee4"/>
+  <text x="37" y="41" font-size="16" font-weight="700" fill="#1c4b39">Kamloops, British Columbia · 70 complete summers</text>
+  <text x="37" y="106" class="serif" font-size="59" letter-spacing="-2.6" fill="#272a1e">How much does one</text>
+  <text x="37" y="161" class="serif" font-size="59" letter-spacing="-2.6" fill="#272a1e"><tspan font-style="italic" fill="#1c4b39">heat record</tspan> move the tail?</text>
+  <rect x="814" y="35" width="349" height="126" rx="13" fill="#e5eade" stroke="#ccd5c6"/>
+  <text x="834" y="61" font-size="14" font-weight="700" fill="#1c4b39">SIMULATED FALSE ALERTS</text>
+  <text x="834" y="100" class="serif" font-size="36" fill="#1c4b39" data-study-field="matched" data-value="0.048666666666666664">4.9%</text>
+  <text x="980" y="100" class="serif" font-size="36" fill="#9a3023" data-study-field="arbitrary" data-value="0.9955">99.6%</text>
+  <text x="834" y="126" class="small" fill="#5b594d">Reselect hottest</text>
+  <text x="980" y="126" class="small" fill="#5b594d">Arbitrary summer</text>
+  <text x="834" y="147" class="small" fill="#5b594d">Stationary Gumbel · same nominal level</text>
+  <rect x="37" y="188" width="1126" height="321" rx="13" fill="#fffdf7" stroke="#d7d3c3"/>
+  <text x="64" y="222" font-size="22" class="serif" fill="#272a1e">50-year summer heat level</text>
+  <text x="362" y="222" class="small" fill="#5b594d">Common reference: 2021</text>
+  <circle cx="597" cy="218" r="5" fill="#1c4b39"/>
+  <text x="608" y="222" class="small" fill="#5b594d">All summers</text>
+  <circle cx="699" cy="218" r="5" fill="#fffdf7" stroke="#1c4b39" stroke-width="2"/>
+  <text x="710" y="222" class="small" fill="#5b594d">Withheld</text>
+  <line x1="790" x2="790" y1="212" y2="224" stroke="#9a3023" stroke-width="2" stroke-dasharray="3 2"/>
+  <text x="799" y="222" class="small" fill="#9a3023" data-value="47.3">2021 record · 47.3°C</text>
+  <text x="1032" y="240" class="header" text-anchor="end">All / withheld · °C</text>
+  <text x="1136" y="240" class="header" text-anchor="end">Shift</text>
+  <line x1="317.000" x2="317.000" y1="248" y2="448" stroke="#e9e6da"/><line x1="470.750" x2="470.750" y1="248" y2="448" stroke="#e9e6da"/><line x1="624.500" x2="624.500" y1="248" y2="448" stroke="#e9e6da"/><line x1="778.250" x2="778.250" y1="248" y2="448" stroke="#e9e6da"/><line x1="932.000" x2="932.000" y1="248" y2="448" stroke="#e9e6da"/>
+  <line x1="878.187" x2="878.187" y1="248" y2="448" stroke="#9a3023" stroke-width="2" stroke-dasharray="5 5"/>
+  <g data-model="gumbel-lmom" data-support="true">
+    <line x1="64" x2="1136" y1="298" y2="298" stroke="#e9e6da"/>
+    <text x="64" y="279" class="row-name">Gumbel · L-moments</text>
+
+    <line data-interval="41.72729480047403,44.51442196168066" x1="449.786" x2="664.046" y1="273" y2="273" stroke="#b7c6af" stroke-width="12" stroke-linecap="round"/>
+    <line x1="503.309" x2="554.536" y1="273" y2="273" stroke="#1c4b39" stroke-width="3" stroke-linecap="round"/>
+    <circle data-field="after" data-value="42.423537240460256" cx="503.309" cy="273" r="6" fill="#fffdf7" stroke="#1c4b39" stroke-width="2.5"/>
+    <circle data-field="before" data-value="43.08990292624459" cx="554.536" cy="273" r="6" fill="#1c4b39" stroke="#1c4b39" stroke-width="2.5"/>
+    <text data-field="delta" data-value="0.666365685784335" x="1136" y="279" class="row-value" text-anchor="end" fill="#1c4b39">+0.666°C</text>
+    <text x="1032" y="278" class="levels" text-anchor="end">43.090 / 42.424</text>
+  </g>
+<g data-model="gev-lmom" data-support="false">
+    <line x1="64" x2="1136" y1="348" y2="348" stroke="#e9e6da"/>
+    <text x="64" y="319" class="row-name">GEV · L-moments</text>
+    <text x="64" y="339" class="small" fill="#9a3023">Record outside support · endpoint 44.22°C</text>
+
+    <line x1="362.877" x2="450.252" y1="323" y2="323" stroke="#9a3023" stroke-width="3" stroke-linecap="round"/>
+    <circle data-field="after" data-value="40.596768019247655" cx="362.877" cy="323" r="6" fill="#fffdf7" stroke="#9a3023" stroke-width="2.5"/>
+    <circle data-field="before" data-value="41.73336024312166" cx="450.252" cy="323" r="6" fill="#9a3023" stroke="#9a3023" stroke-width="2.5"/>
+    <text data-field="delta" data-value="1.136592223874004" x="1136" y="329" class="row-value" text-anchor="end" fill="#9a3023">+1.137°C</text>
+    <text x="1032" y="328" class="levels" text-anchor="end">41.733 / 40.597</text>
+  </g>
+<g data-model="gev-mle" data-support="true">
+    <line x1="64" x2="1136" y1="398" y2="398" stroke="#e9e6da"/>
+    <text x="64" y="379" class="row-name">GEV · Stationary MLE</text>
+
+    <line data-interval="41.10406606254464,44.7717105699114" x1="401.875" x2="683.825" y1="373" y2="373" stroke="#b7c6af" stroke-width="12" stroke-linecap="round"/>
+    <line x1="360.181" x2="554.083" y1="373" y2="373" stroke="#1c4b39" stroke-width="3" stroke-linecap="round"/>
+    <circle data-field="after" data-value="40.56170581785779" cx="360.181" cy="373" r="6" fill="#fffdf7" stroke="#1c4b39" stroke-width="2.5"/>
+    <circle data-field="before" data-value="43.08400293689084" cx="554.083" cy="373" r="6" fill="#1c4b39" stroke="#1c4b39" stroke-width="2.5"/>
+    <text data-field="delta" data-value="2.5222971190330483" x="1136" y="379" class="row-value" text-anchor="end" fill="#1c4b39">+2.522°C</text>
+    <text x="1032" y="378" class="levels" text-anchor="end">43.084 / 40.562</text>
+  </g>
+<g data-model="gev-trend" data-support="true">
+    <line x1="64" x2="1136" y1="448" y2="448" stroke="#e9e6da"/>
+    <text x="64" y="429" class="row-name">GEV · Location trend</text>
+
+    <line data-interval="41.865815338991915,45.16848447019205" x1="460.435" x2="714.327" y1="423" y2="423" stroke="#b7c6af" stroke-width="12" stroke-linecap="round"/>
+    <line x1="399.547" x2="600.124" y1="423" y2="423" stroke="#1c4b39" stroke-width="3" stroke-linecap="round"/>
+    <circle data-field="after" data-value="41.073775722285035" cx="399.547" cy="423" r="6" fill="#fffdf7" stroke="#1c4b39" stroke-width="2.5"/>
+    <circle data-field="before" data-value="43.68290808117525" cx="600.124" cy="423" r="6" fill="#1c4b39" stroke="#1c4b39" stroke-width="2.5"/>
+    <text data-field="delta" data-value="2.609132358890214" x="1136" y="429" class="row-value" text-anchor="end" fill="#1c4b39">+2.609°C</text>
+    <text x="1032" y="428" class="levels" text-anchor="end">43.683 / 41.074</text>
+  </g>
+  <text x="317.000" y="470" text-anchor="middle" class="axis">40°C</text><text x="470.750" y="470" text-anchor="middle" class="axis">42°C</text><text x="624.500" y="470" text-anchor="middle" class="axis">44°C</text><text x="778.250" y="470" text-anchor="middle" class="axis">46°C</text><text x="932.000" y="470" text-anchor="middle" class="axis">48°C</text>
+  <line x1="63" x2="78" y1="492" y2="492" stroke="#b7c6af" stroke-width="8" stroke-linecap="round"/>
+  <text x="89" y="497" class="small" fill="#5b594d">Full-fit bootstrap intervals where shown. Shifts are computed before rounding.</text>
+  <text x="37" y="523" class="small" fill="#5b594d">Source: Environment and Climate Change Canada · CanHomT V3.1</text>
+</svg>

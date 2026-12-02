@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A replay of the hottest summer's influence on estimated heat return levels, with selection-aware calibration.">
+  <title>Record Leverage | Extreme heat</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="case-data.js"></script>
+  <script defer src="study-data.js"></script>
+  <script defer src="demo.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to results</a>
+  <main id="main">
+    <header class="masthead">
+      <div class="brand">Record Leverage</div>
+      <nav aria-label="On this page">
+        <a href="#calibration">Calibration</a>
+        <a href="#method">Data and method</a>
+      </nav>
+    </header>
+
+    <section class="hero" aria-labelledby="headline">
+      <div>
+        <p class="kicker" id="station-line">Summer temperature extremes</p>
+        <h1 id="headline">How much does one <em>heat record</em> move the tail?</h1>
+      </div>
+      <div class="hero-copy">
+        <p class="finding" id="finding">Compare heat estimates with the record summer included and withheld.</p>
+        <p class="finding-method">The matched reference reselects the hottest summer in every simulated series before refitting.</p>
+      </div>
+    </section>
+
+    <p id="load-error" class="load-error" role="alert" hidden>The generated case or simulation data could not be loaded. Rebuild the site from the project directory.</p>
+    <noscript>Enable JavaScript to switch return periods and inspect the calibration results.</noscript>
+
+    <section class="card comparison" aria-labelledby="plot-title">
+      <div class="card-head">
+        <div>
+          <h2 id="plot-title">Summer heat return levels</h2>
+          <p id="chart-subtitle"></p>
+        </div>
+        <div class="controls" role="group" id="controls" aria-label="Return period"></div>
+      </div>
+      <div class="chart-meta">
+        <p id="status-text" role="status" aria-live="polite"></p>
+        <ul class="legend" aria-label="Plot legend">
+          <li><span class="key filled" aria-hidden="true"></span>All summers</li>
+          <li><span class="key" aria-hidden="true"></span>Record summer withheld</li>
+          <li><span class="key interval-key" aria-hidden="true"></span><span id="interval-legend">Full-fit bootstrap interval</span></li>
+          <li><span class="key record-key" aria-hidden="true"></span><span id="record-label">Observed record</span></li>
+        </ul>
+      </div>
+      <div id="return-rows" class="return-rows"></div>
+      <p class="card-foot" id="rounding-note">Model levels and differences are shown to three decimals. The difference is calculated from unrounded levels.</p>
+    </section>
+
+    <section id="calibration" class="details" aria-label="Calibration results">
+      <section class="card alert-panel" aria-labelledby="alerts-title">
+        <h2 id="alerts-title">What changes when the reference reselects the record?</h2>
+        <div class="rate-comparison">
+          <div>
+            <strong class="rate" id="matched-rate"></strong>
+            <span>Reselect hottest summer</span>
+          </div>
+          <div>
+            <strong class="rate arbitrary" id="naive-rate"></strong>
+            <span>Calibrate on an arbitrary summer</span>
+          </div>
+        </div>
+        <p id="simulation-narrative"></p>
+        <details id="power-details" hidden>
+          <summary>Detection with a simulated one-summer shock</summary>
+          <p id="power-explanation"></p>
+          <div id="power-table"></div>
+          <p id="similar-records"></p>
+        </details>
+      </section>
+      <section class="card shape-panel" aria-labelledby="shape-title">
+        <h2 id="shape-title">The tail-shape assumption changes the answer</h2>
+        <p id="shape-scope"></p>
+        <div class="p-summary">
+          <div><span>Largest grid p</span><strong id="max-p"></strong></div>
+          <div><span>Adjusted across periods</span><strong id="adjusted-p"></strong></div>
+        </div>
+        <div id="shape-table"></div>
+        <p id="shape-notes"></p>
+        <details id="profile-details" hidden>
+          <summary>Inspect the stationary likelihood profile</summary>
+          <p id="profile-explanation">Location and scale are fitted at each listed shape. The benchmark is the stationary fit with free shape inside the allowed bounds. This profile is descriptive and leaves every listed shape in the calibration grid.</p>
+          <div id="profile-table"></div>
+        </details>
+      </section>
+    </section>
+
+    <section id="method" class="method card" aria-labelledby="method-title">
+      <div>
+        <h2 id="method-title">Data and method</h2>
+        <p id="data-notes"></p>
+        <p><a id="source-link" href="https://open.canada.ca/data/en/dataset/fa10c7d6-2308-4d13-9db6-60686c86646a">CanHomT V3.1 source and metadata</a> · <a id="license-link" href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a></p>
+      </div>
+      <div>
+        <h3>How to read the estimates</h3>
+        <p>The return level is a fitted seasonal quantile. The location-trend model evaluates the quantile at the stated reference year. Its location may vary across years.</p>
+        <p>The rank calibration applies to the L-moment deletion diagnostic under independent, identically distributed summer maxima at each stated shape. The likelihood fits compare model sensitivity and provide model-conditional intervals. A support alert calls for checking the model before using a level for risk decisions.</p>
+      </div>
+    </section>
+
+    <footer>
+      <span>Environment and Climate Change Canada · Canadian Homogenized Surface Air Temperatures</span>
+      <a href="#main">Back to top</a>
+    </footer>
+  </main>
+</body>
+</html>

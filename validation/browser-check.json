@@ -1,0 +1,36 @@
+{
+  "browser": "Headless Chromium",
+  "input": "validation/case.json and validation/study_summary.json",
+  "checks": [
+    "Local data equal independently loaded package outputs",
+    "Model values, support warnings, intervals, and plotted marker positions",
+    "Shape-grid and adjusted p-values",
+    "Study headline rates",
+    "README chart data and local page anchors",
+    "Keyboard activation and responsive width",
+    "No page runtime errors"
+  ],
+  "comparisons": [
+    {
+      "period": 20,
+      "model_rows": 4,
+      "shape_points": 7
+    },
+    {
+      "period": 50,
+      "model_rows": 4,
+      "shape_points": 7
+    },
+    {
+      "period": 100,
+      "model_rows": 4,
+      "shape_points": 7
+    }
+  ],
+  "viewport_widths": [
+    1440,
+    768,
+    390,
+    320
+  ]
+}

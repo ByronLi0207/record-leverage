@@ -1,0 +1,28 @@
+.DEFAULT_GOAL := all
+.PHONY: all sync results test browser
+
+export UV_CACHE_DIR := $(CURDIR)/.work/uv-cache
+export MPLCONFIGDIR := $(CURDIR)/.work/mpl
+export OPENBLAS_NUM_THREADS := 1
+export VECLIB_MAXIMUM_THREADS := 1
+export MKL_NUM_THREADS := 1
+export OMP_NUM_THREADS := 1
+
+all: results
+	$(MAKE) test
+	$(MAKE) browser
+
+sync:
+	uv sync --locked
+
+results: sync
+	.venv/bin/python validation/build_case.py
+	.venv/bin/python validation/study.py
+	.venv/bin/python validation/export_study.py
+	node validation/render-hero.mjs
+
+test: sync
+	.venv/bin/python -m pytest --basetemp=.work/pytest -q
+
+browser:
+	node validation/browser-check.mjs

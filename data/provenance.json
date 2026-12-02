@@ -1,0 +1,12 @@
+{
+  "source": "Environment and Climate Change Canada, CanHomT V3.1",
+  "open_canada_metadata": "https://open.canada.ca/data/api/action/package_show?id=fa10c7d6-2308-4d13-9db6-60686c86646a",
+  "license": "https://open.canada.ca/en/open-government-licence-canada",
+  "archive_url": "https://data-donnees.az.ec.gc.ca/api/file?path=%2Fclimate%2Fscientificknowledge%2Fadjusted-and-homogenized-canadian-climate-data-ahccd%2Fcanadian-homogenized-surface-air-temperatures%2FCanHomTmax_dlyV3.1.zip",
+  "archive_etag": "\"0x8DEC6543EEBCDA0\"",
+  "archive_size": 125912758,
+  "member": "CanHomTmax_dlyV3.1_Pub/AdjTo1163781_dlyTmax.txt",
+  "member_bytes": 2985738,
+  "member_crc32": "82599c83",
+  "member_sha256": "5b5dbc8ff8e59801fac919024de74012e76267ff5810ace7190d52b81d9ae01f"
+}
