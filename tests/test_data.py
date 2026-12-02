@@ -62,3 +62,13 @@ def test_annual_csv_roundtrip_and_bad_values(tmp_path: Path) -> None:
     output.write_text("peak\n2\nnan\n", encoding="utf-8")
     with pytest.raises(ValueError, match="nonfinite.*3"):
         read_sample(output, "peak")
+
+
+def test_short_csv_row_cannot_bypass_declared_completeness(tmp_path: Path) -> None:
+    output = tmp_path / "maxima.csv"
+    output.write_text("peak,complete_summer\n24,FALSE\n28,TRUE\n100\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing completeness flag on CSV line 4"):
+        read_sample(output, "peak")
+
+    output.write_text("peak\n24\n28\n100\n", encoding="utf-8")
+    assert read_sample(output, "peak") == [24.0, 28.0, 100.0]

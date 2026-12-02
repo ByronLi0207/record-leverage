@@ -105,12 +105,13 @@ def render_cover(study: dict) -> dict:
     nominal = study["settings"]["alpha"]
     trials = experiment["matched"]["attempted"]
     title = f"Arbitrary-year calibration raised false alerts from {matched:.2%} to {arbitrary:.2%}."
-    subtitle = f"Share of {trials:,} stationary Gumbel evaluations flagged at a nominal {nominal:.0%} level"
+    subtitle = f"Share of {trials:,} stationary Gumbel evaluations flagged"
     fig, ax = new_figure(title, subtitle, title_chars=55)
     pos = ax.get_position()
     ax.set_position([0.31, pos.y0, 0.56, pos.height])
 
-    bars = ax.barh([1, 0], [matched, arbitrary], height=0.37,
+    centers = [0.66, 0.07]
+    bars = ax.barh(centers, [matched, arbitrary], height=0.34,
                    color=[COLORS["neutral"], COLORS["main"]])
     for bar in bars:
         x = bar.get_width()
@@ -118,14 +119,14 @@ def render_cover(study: dict) -> dict:
         ax.text(max(x, nominal) + 0.018, y, f"{x:.2%}", ha="left", va="center",
                 family=SANS, color=COLORS["ink"], fontsize=11.5)
     ax.axvline(nominal, color=COLORS["ink"], linewidth=1)
-    ax.text(nominal + 0.015, 1.48, f"Nominal level, {nominal:.0%}",
+    ax.text(nominal + 0.015, 1.15, f"Nominal level, {nominal:.0%}",
             family=SANS, color=COLORS["ink"], fontsize=9.8, va="center")
-    ax.set_yticks([1, 0], labels=["Reselect the hottest summer", "Delete an arbitrary summer"])
+    ax.set_yticks(centers, labels=["Reselect the hottest summer", "Delete an arbitrary summer"])
     ax.tick_params(axis="y", labelsize=10.8, colors=COLORS["ink"], pad=8)
     for label in ax.get_yticklabels():
         label.set_family(SANS)
     ax.set_xlim(0, 1.12)
-    ax.set_ylim(-0.64, 1.79)
+    ax.set_ylim(-0.53, 1.49)
     ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
     ax.xaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
     output = {"src": "cover.png", "matched": float(bars[0].get_width()),

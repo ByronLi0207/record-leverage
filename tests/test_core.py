@@ -183,3 +183,28 @@ def test_location_trend_estimation_respects_time_specific_support() -> None:
         fit_mle(sample, np.zeros(times.size))
     with pytest.raises(ValueError, match="values"):
         fit_mle([0.0, 0.0, 0.0, 0.0])
+
+
+@pytest.mark.parametrize("shape", [None, 0.0, -0.25, 0.25])
+def test_exact_linear_trend_has_unbounded_likelihood(shape: float | None) -> None:
+    times = np.arange(10.0)
+    sample = 5.0 + 2.0 * times
+    with pytest.raises(ValueError, match="unbounded.*perfectly linear"):
+        fit_mle(sample, times, shape=shape)
+
+
+def test_nearly_linear_trend_with_an_interior_scale_remains_fittable() -> None:
+    times = np.arange(10.0)
+    sample = 5.0 + 2.0 * times
+    sample[4] += 1e-3
+    fitted = fit_mle(sample, times, shape=0.0)
+    assert fitted.scale == pytest.approx(1e-4, rel=1e-3)
+    assert fitted.slope == pytest.approx(2.0, abs=1e-5)
+
+
+def test_nearly_linear_trend_cannot_report_the_numerical_scale_floor() -> None:
+    times = np.arange(10.0)
+    sample = 5.0 + 2.0 * times
+    sample[4] = np.nextafter(sample[4], math.inf)
+    with pytest.raises(ValueError, match="numerical scale floor"):
+        fit_mle(sample, times, shape=0.0)

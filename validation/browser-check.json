@@ -3,11 +3,12 @@
   "input": "validation/case.json and validation/study_summary.json",
   "checks": [
     "Local data equal independently loaded package outputs",
-    "Model values, support warnings, intervals, and plotted marker positions",
+    "Model values, readable support warnings, rounded intervals, and plotted marker positions",
+    "Station-source sensitivity at each selected period",
     "Shape-grid and adjusted p-values",
     "Study headline rates",
     "README chart data and local page anchors",
-    "Keyboard activation and responsive width",
+    "Single period selector, keyboard activation and responsive width",
     "No page runtime errors"
   ],
   "comparisons": [

@@ -39,7 +39,7 @@
       warning = `<span class="model-status">${conflict}${endpoint}</span>`;
     }
     const interval = model.interval
-      ? `<td data-interval="${model.interval.join(",")}">[${model.interval.map((value) => value.toFixed(2)).join(", ")}]</td>`
+      ? `<td data-interval="${model.interval.join(",")}">[${model.interval.map((value) => value.toFixed(1)).join(", ")}]</td>`
       : "<td>—</td>";
     return `<tr data-model="${escape(model.id)}" data-support="${model.support_ok}">
       <th scope="row">${escape(model.label)}${warning}</th>
@@ -76,10 +76,21 @@
     const image = byId("return-figure");
     image.alt = `Estimated ${period}-year summer heat levels for four Kamloops model fits with the record included and withheld.`;
     image.src = period === 50 ? "record-leverage.png" : `record-leverage-${period}.png`;
-    byId("period-value").textContent = `${period} years`;
-    byId("status-text").textContent = `Including the record moves the ${period}-year estimate by ${shift(gumbel.delta)} for Gumbel and ${shift(gev.delta)} for GEV under the L-moment fits.`;
+    byId("status-text").textContent = `Including the record shifts the ${period}-year L-moment estimate by ${shift(gumbel.delta)} for Gumbel and ${shift(gev.delta)} for GEV.`;
+    const warning = byId("fit-warning");
+    warning.hidden = gev.support_ok;
+    warning.textContent = gev.support_ok ? ""
+      : `The GEV L-moment fit ends at ${gev.endpoint_before.toFixed(2)} °C, below the ${results.record.value.toFixed(1)} °C record. Its bootstrap interval is withheld.`;
     byId("model-caption").textContent = `Table 1. Estimated ${period}-year levels in °C at the ${results.reference_year} reference year. Full-fit intervals have nominal ${nominalBootstrap} coverage.`;
     byId("return-rows").innerHTML = entry.models.map(modelRow).join("");
+    const sourceStep = results.source_step_sensitivity;
+    const comparison = sourceStep?.periods.find((candidate) => candidate.period === period);
+    const trend = entry.models.find((candidate) => candidate.id === "gev-trend");
+    if (comparison) {
+      const step = byId("source-step");
+      step.hidden = false;
+      step.textContent = `Allowing a location step at the ${sourceStep.step_year} source change moves the ${period}-year trend-fit shift from ${shift(trend.delta)} to ${shift(comparison.shift)}. This checks sensitivity to the station history.`;
+    }
     renderCalibration(entry);
   }
 
@@ -131,11 +142,8 @@
       <tbody>${points.join("")}</tbody></table>`;
   }
 
-  const baseline = results.periods.find((entry) => entry.period === 50);
-  const baselineGumbel = baseline.models.find((model) => model.id === "gumbel-lmom");
-  const baselineGEV = baseline.models.find((model) => model.id === "gev-lmom");
-  byId("case-intro").textContent = `The Kamloops series contains ${results.complete_summers} complete summers from ${results.years.join(" to ")}. Including the ${results.record.year} record of ${results.record.value.toFixed(1)} °C moves the fitted 50-year level by ${shift(baselineGumbel.delta)} for Gumbel and ${shift(baselineGEV.delta)} for GEV under the L-moment fits.`;
-  byId("simulation-intro").textContent = `In ${number(matched.attempted)} stationary Gumbel evaluations at the nominal ${nominalAlert} level, the false-alert rate was ${pct(matched.rate, 2)} when each reference series withheld its hottest summer, and ${pct(naive.rate, 2)} when it withheld an arbitrary summer. Use the return-period control to compare the fits in the Kamloops series.`;
+  byId("case-intro").textContent = `The Kamloops record reached ${results.record.value.toFixed(1)} °C in ${results.record.year}. We fit heat return levels with and without that observation, using ${results.complete_summers} complete summers from ${results.years.join(" to ")}.`;
+  byId("simulation-intro").textContent = `In ${number(matched.attempted)} stationary Gumbel evaluations at the nominal ${nominalAlert} level, the false-alert rate was ${pct(matched.rate, 2)} when each reference series withheld its hottest summer and ${pct(naive.rate, 2)} when it withheld an arbitrary summer.`;
   byId("data-notes").textContent = `CanHomT station ${results.climate_id}, ${results.station}. Each value is the largest homogenized daily maximum from a complete June–August block. Incomplete blocks were excluded for ${results.excluded_years.join(", ")}. For tied maxima, the earliest eligible date or year is used.`;
   renderStudy();
   renderProfile();

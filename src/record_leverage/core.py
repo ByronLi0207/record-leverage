@@ -6,6 +6,7 @@ sign convention from scipy.stats.genextreme's shape argument.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 import math
 
 import numpy as np
@@ -19,6 +20,7 @@ _LOG_2 = math.log(2.0)
 _LOG_3 = math.log(3.0)
 _EULER = float(np.euler_gamma)
 _MLE_BOUNDS = (-0.5, 0.5)
+_MLE_LOG_SCALE_BOUNDS = (-12.0, 8.0)
 _MLE_SUPPORT_MARGIN = 1e-8
 
 
@@ -349,6 +351,20 @@ def _likelihood(
     return float(loss), gradient
 
 
+def _is_exactly_affine(values: FloatArray, times: FloatArray) -> bool:
+    # Compare the encoded inputs exactly so representable residuals are kept.
+    first, last = int(np.argmin(times)), int(np.argmax(times))
+    time_origin = Fraction(float(times[first]))
+    value_origin = Fraction(float(values[first]))
+    slope = (Fraction(float(values[last])) - value_origin) / (
+        Fraction(float(times[last])) - time_origin
+    )
+    return all(
+        Fraction(float(value)) - value_origin == slope * (Fraction(float(time)) - time_origin)
+        for value, time in zip(values, times)
+    )
+
+
 def fit_mle(
     values: ArrayLike,
     times: ArrayLike | None = None,
@@ -363,6 +379,8 @@ def fit_mle(
     Supplying shape fixes it within the same bounds for likelihood profiling.
     A supplied feasible warm start is tried first for repeated fits.
     Cold fits compare deterministic starts at zero and both shape signs.
+    A perfectly linear trend has unbounded likelihood and raises ValueError.
+    A fit at the numerical scale floor also raises ValueError.
     """
     values = np.asarray(values, dtype=float)
     if (
@@ -379,6 +397,8 @@ def fit_mle(
             or np.min(times) == np.max(times)
         ):
             raise ValueError("Provide finite, nonconstant times matching the values.")
+        if _is_exactly_affine(values, times):
+            raise ValueError("GEV likelihood is unbounded for a perfectly linear trend.")
 
     center = float(np.median(values))
     span = float(np.max(np.abs(values - center)))
@@ -397,10 +417,11 @@ def fit_mle(
     try:
         start_fit = fit_lmom(residual, "gumbel")
     except ValueError:
-        # A deterministic trend can leave zero residual variation.
+        # Scaling and subtraction can round tiny residual differences to zero.
         start_fit = Fit(float(np.mean(residual)), 0.1, 0.0)
     shape_bounds = _MLE_BOUNDS if shape is None else (shape, shape)
-    bounds = [(None, None), (-12.0, 8.0), shape_bounds]
+    bounds = [(None, None), _MLE_LOG_SCALE_BOUNDS, shape_bounds]
+    log_scale_min, log_scale_max = _MLE_LOG_SCALE_BOUNDS
     if times is not None:
         bounds.append((None, None))
 
@@ -416,7 +437,7 @@ def fit_mle(
         "jac": support_jacobian,
     }
 
-    def optimize(start: FloatArray) -> tuple[float, Fit] | None:
+    def optimize(start: FloatArray) -> tuple[float, Fit, bool] | None:
         if np.any(support_constraint(start) <= 0):
             return None
         initial_loss, _ = _likelihood(start, sample, times)
@@ -440,8 +461,10 @@ def fit_mle(
         )
         if not math.isfinite(gev_log_likelihood(fitted, values, times)):
             return None
-        return float(result.fun), fitted
+        at_scale_floor = log_scale <= log_scale_min + 1e-8
+        return float(result.fun), fitted, at_scale_floor
 
+    successes = []
     if warm_start is not None:
         warm_shape = warm_start.shape if shape is None else shape
         warm = [
@@ -451,16 +474,21 @@ def fit_mle(
         ]
         if times is not None:
             warm.append(warm_start.slope / span)
-        if -12.0 <= warm[1] <= 8.0 and _MLE_BOUNDS[0] <= warm[2] <= _MLE_BOUNDS[1]:
-            fitted = optimize(np.asarray(warm, dtype=float))
-            if fitted is not None:
-                return fitted[1]
+        if (
+            log_scale_min <= warm[1] <= log_scale_max
+            and _MLE_BOUNDS[0] <= warm[2] <= _MLE_BOUNDS[1]
+        ):
+            candidate = optimize(np.asarray(warm, dtype=float))
+            if candidate is not None:
+                _, fit, at_scale_floor = candidate
+                if not at_scale_floor:
+                    return fit
+                successes.append(candidate)
 
-    successes = []
     initial_shapes = (0.0, -0.20, 0.20) if shape is None else (shape,)
     for initial_shape in initial_shapes:
         extent = float(np.max(-initial_shape * (residual - start_fit.location)))
-        scale = max(start_fit.scale, 1.05 * extent, math.exp(-12.0))
+        scale = max(start_fit.scale, 1.05 * extent, math.exp(log_scale_min))
         start = [start_fit.location, math.log(scale), initial_shape]
         if times is not None:
             start.append(slope)
@@ -469,4 +497,7 @@ def fit_mle(
             successes.append(fitted)
     if not successes:
         raise ValueError("Support-constrained GEV optimization failed to converge.")
-    return min(successes, key=lambda candidate: candidate[0])[1]
+    _, best, at_scale_floor = min(successes, key=lambda candidate: candidate[0])
+    if at_scale_floor:
+        raise ValueError("GEV likelihood fit reached the numerical scale floor.")
+    return best

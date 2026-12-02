@@ -96,10 +96,14 @@ def read_sample(path: Path, column: str) -> list[float]:
         reader = csv.DictReader(stream)
         if reader.fieldnames is None or column not in reader.fieldnames:
             raise ValueError(f"CSV does not contain column {column!r}")
+        has_completeness = "complete_summer" in reader.fieldnames
         values = []
-        for line, row in enumerate(reader, start=2):
-            complete = row.get("complete_summer")
-            if complete is not None:
+        for row in reader:
+            line = reader.line_num
+            if has_completeness:
+                complete = row["complete_summer"]
+                if complete is None:
+                    raise ValueError(f"missing completeness flag on CSV line {line}")
                 normalized = complete.strip().lower()
                 if normalized == "false":
                     continue

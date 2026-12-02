@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import sys
 
-from .audit import DRAW_COUNT, PERIODS, REFERENCE_SEED, SHAPES, analyze
+from .audit import DRAW_COUNT, PERIODS, SHAPES, analyze
 from .data import read_sample
 
 
@@ -20,7 +20,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--shape", type=float, action="append",
                         help="generate at this GEV shape (repeatable, use --shape=-0.3 for negatives)")
     parser.add_argument("--draws", type=int, default=DRAW_COUNT, help="reference draws per shape")
-    parser.add_argument("--seed", type=int, default=REFERENCE_SEED, help="reference random seed")
+    parser.add_argument("--seed", type=int, help="replay a fixed reference seed (default: a fresh random seed)")
     args = parser.parse_args(argv)
     try:
         values = read_sample(args.csv, args.column)

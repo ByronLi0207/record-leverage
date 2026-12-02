@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 
 import numpy as np
@@ -44,3 +45,28 @@ def test_independent_lmom_audits_all_fit_parameters_and_periods() -> None:
         "location", "scale", "shape", "q20", "q50", "upper_endpoint"
     }
     assert max(row["abs_error"] for row in checks) < 1e-5
+
+
+def test_case_evidence_records_station_step_and_bootstrap_precision() -> None:
+    root = Path(__file__).resolve().parents[1]
+    case = json.loads((root / "validation/case.json").read_text(encoding="utf-8"))
+    step = case["source_step_sensitivity"]
+    assert step["step_year"] == 2013
+    for fit in (step["full"], step["withheld"]):
+        assert fit["log_likelihood"] >= fit["trend_only_log_likelihood"]
+    estimate = next(row for row in step["periods"] if row["period"] == 50)
+    assert estimate["shift"] == pytest.approx(estimate["full"] - estimate["withheld"])
+    assert estimate["shift"] == pytest.approx(3.024, abs=0.002)
+    precision = case["bootstrap"]["gumbel_50_seed_check"]
+    for count, check in precision["by_draw_count"].items():
+        assert len(check["upper_endpoints_c"]) == len(precision["seeds"])
+        assert check["span_c"] == pytest.approx(max(check["upper_endpoints_c"]) - min(check["upper_endpoints_c"]))
+        assert int(count) in (399, case["bootstrap"]["draws_per_model"])
+    assert precision["by_draw_count"]["1599"]["span_c"] < precision["by_draw_count"]["399"]["span_c"]
+
+
+def test_archived_case_records_the_explicit_replay_seed() -> None:
+    root = Path(__file__).resolve().parents[1]
+    case = json.loads((root / "validation/case.json").read_text(encoding="utf-8"))
+    assert case["reference_sampling"] == "fixed_seed"
+    assert case["reference_seed"] == load_builder().REFERENCE_SEED

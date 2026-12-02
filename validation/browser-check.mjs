@@ -147,6 +147,13 @@ try {
   assert.deepEqual(await evaluate(() => [...document.querySelector("#return-period").options].map((option) => Number(option.value))),
                    results.periods.map((entry) => entry.period));
   assert((await evaluate(() => document.querySelector("#case-intro").textContent)).includes(`${results.record.value.toFixed(1)} °C`));
+  const warning = await evaluate(() => {
+    const element = document.querySelector("#fit-warning");
+    return element && !element.hidden && element.textContent;
+  });
+  assert(warning, "The support conflict must be readable as text alongside the chart");
+  assert.equal(await evaluate(() => document.querySelectorAll("#period-value").length), 0,
+    "The period selector already displays the selected period");
   const comparisons = [];
   for (const entry of results.periods) {
     const plotted = figures[String(entry.period)];
@@ -172,14 +179,17 @@ try {
       }));
       return {
         active: Number(document.querySelector("#return-period").value),
-        displayedPeriod: document.querySelector("#period-value").textContent,
+        displayedPeriod: document.querySelector("#return-period").selectedOptions[0].textContent,
         readout: document.querySelector("#status-text").textContent,
+        warning: document.querySelector("#fit-warning").textContent,
+        stationSensitivity: document.querySelector("#source-step").textContent,
         image: image.getAttribute("src"),
         rows: [...document.querySelectorAll("#return-rows [data-model]")].map((row) => ({
           id: row.dataset.model,
           support: row.dataset.support,
           track: rowState(row),
           interval: row.querySelector("[data-interval]")?.dataset.interval ?? null,
+          intervalText: row.querySelector("[data-interval]")?.textContent ?? null,
         })),
         points: [...document.querySelectorAll("#shape-table [data-shape]")].map((point) => ({
           shape: Number(point.dataset.shape),
@@ -195,6 +205,15 @@ try {
     assert.equal(state.active, entry.period);
     assert.equal(state.displayedPeriod, `${entry.period} years`);
     assert(state.readout.includes(`${entry.period}-year`), "The text readout did not follow the selected period");
+    const unsupported = entry.models.find((model) => model.id === "gev-lmom" && !model.support_ok);
+    if (unsupported) {
+      assert(state.warning.includes(`${unsupported.endpoint_before.toFixed(2)} °C`));
+      assert(state.warning.includes(`${results.record.value.toFixed(1)} °C`));
+    }
+    const sensitivity = results.source_step_sensitivity;
+    const withStep = sensitivity.periods.find(({ period }) => period === entry.period);
+    assert(state.stationSensitivity.includes(String(sensitivity.step_year)));
+    assert(state.stationSensitivity.includes(`${withStep.shift.toFixed(3)} °C`));
     assert.equal(state.image, plotted.src);
     assert(state.width > 0, "Main chart has no rendered width");
     assert.equal(state.rows.length, entry.models.length);
@@ -211,6 +230,7 @@ try {
         assert.equal(row.track.endpoint.raw, model.endpoint_before);
       }
       assert.deepEqual(row.interval && row.interval.split(",").map(Number), model.interval);
+      assert.equal(row.intervalText, model.interval && `[${model.interval.map((x) => x.toFixed(1)).join(", ")}]`);
     }
     assert.deepEqual(state.points, entry.calibration.grid_shapes.map((shape, j) => ({
       shape,
@@ -230,13 +250,15 @@ try {
   const periodKey = { key: digit, code: `Digit${digit}`, windowsVirtualKeyCode: digit.charCodeAt(0) };
   await command("Input.dispatchKeyEvent", { ...periodKey, type: "keyDown", text: digit, unmodifiedText: digit });
   await command("Input.dispatchKeyEvent", { ...periodKey, type: "keyUp" });
-  await waitFor(() => evaluate((period) => document.querySelector("#period-value").textContent === `${period} years`, targetPeriod));
+  await waitFor(() => evaluate((period) => document.querySelector("#status-text").textContent.includes(`${period}-year`), targetPeriod));
 
   const widths = [1440, 768, 390, 320];
   for (const width of widths) {
     await metrics(width, 1080);
     const scrollWidth = await evaluate(() => document.documentElement.scrollWidth);
     assert(scrollWidth <= width, `Page overflow at viewport width ${width} (document width ${scrollWidth})`);
+    const warningSize = await evaluate(() => parseFloat(getComputedStyle(document.querySelector("#fit-warning")).fontSize));
+    assert(warningSize >= 14, `The support warning is too small at ${width}px`);
     const expandedWidth = await evaluate(() => {
       const disclosures = [...document.querySelectorAll("main details")];
       disclosures.forEach((item) => { item.open = true; });
@@ -255,11 +277,12 @@ try {
     input: "validation/case.json and validation/study_summary.json",
     checks: [
       "Local data equal independently loaded package outputs",
-      "Model values, support warnings, intervals, and plotted marker positions",
+      "Model values, readable support warnings, rounded intervals, and plotted marker positions",
+      "Station-source sensitivity at each selected period",
       "Shape-grid and adjusted p-values",
       "Study headline rates",
       "README chart data and local page anchors",
-      "Keyboard activation and responsive width",
+      "Single period selector, keyboard activation and responsive width",
       "No page runtime errors",
     ],
     comparisons,

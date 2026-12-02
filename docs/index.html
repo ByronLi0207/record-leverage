@@ -15,10 +15,10 @@
   <nav class="topbar" aria-label="On this page">
     <div>
       <span class="name">Record Leverage</span>
-      <a href="#method">Method</a>
-      <a href="#validation">Validation</a>
-      <a href="#reproduce">Reproduce</a>
-      <a href="#references">References</a>
+      <a href="#comparison">Case fits</a>
+      <a href="#calibration">Calibration</a>
+      <a href="#reproduce">Run locally</a>
+      <a href="#references">Data</a>
     </div>
   </nav>
 
@@ -26,12 +26,12 @@
     <h1>Summer heat return levels after a record year</h1>
     <p class="byline">ByronLi0207 · version 0.1.0 · <time datetime="2026-12-02">2 December 2026</time></p>
 
-    <p id="case-intro">Withholding the hottest summer shows how much a single observation changes a fitted heat return level. The Kamloops series compares fits with the record summer included and withheld.</p>
+    <p id="case-intro">The Kamloops series compares heat return levels with the record summer included and withheld.</p>
     <p id="simulation-intro">The reference simulation uses the same selection rule as the observed sample. It finds the hottest summer in each simulated record, withholds it and refits the model.</p>
 
     <p id="load-error" role="alert" hidden>The generated case or simulation data could not be loaded. Run <code>make all</code> from the repository.</p>
     <noscript>Enable JavaScript to switch return periods and read the corresponding tables.</noscript>
-    <figure class="wide" aria-describedby="return-caption">
+    <figure id="comparison" class="wide" aria-describedby="return-caption">
       <div class="controls">
         <label for="return-period">Return period</label>
         <select id="return-period" aria-describedby="return-caption">
@@ -39,12 +39,12 @@
           <option value="50" selected>50 years</option>
           <option value="100">100 years</option>
         </select>
-        <output id="period-value" for="return-period" aria-hidden="true">50 years</output>
       </div>
+      <p id="fit-warning" class="figure-warning" hidden></p>
       <img id="return-figure" src="record-leverage.png" width="1600" height="1000"
            alt="Estimated 50-year summer heat levels for four Kamloops model fits with the record included and withheld.">
       <p id="status-text" class="readout" role="status"></p>
-      <figcaption id="return-caption">Figure 1. Fitted return levels with the hottest summer included and withheld. Full-fit bootstrap intervals are shown where the model supports its observations. The shared reference year fixes the date evaluated in the location-trend fit. <a href="#model-comparison">Model estimates and interval bounds</a>.</figcaption>
+      <figcaption id="return-caption">Figure 1. Gray bars show full-fit bootstrap intervals where the fit supports all observations. <a href="#model-comparison">Model estimates and intervals</a>.</figcaption>
     </figure>
 
     <h2 id="method">Method</h2>
@@ -55,9 +55,9 @@
     <p class="formula"><var>D</var><sub><var>T</var></sub> = (<var>q&#770;</var><sub><var>T</var></sub> − <var>q&#770;</var><sub><var>T</var></sub><sup>(−<var>j</var>)</sup>) / <var>σ&#770;</var>.</p>
     <p>For <var>B</var> independent reference samples at a fixed generating shape, compute each score <var>D</var><sub><var>b</var></sub> after reselecting its maximum. With observed score <var>D</var><sub>0</sub>, take <var>p</var><sub><var>ξ,T</var></sub> = [1 + #{<var>b</var> : <var>D</var><sub><var>b</var></sub> ≥ <var>D</var><sub>0</sub>}]/(<var>B</var> + 1). The grid p-value is <var>p</var><sub><var>G,T</var></sub> = max<sub><var>ξ</var> ∈ <var>G</var></sub> <var>p</var><sub><var>ξ,T</var></sub>. For the predeclared periods in <var>P</var>, use min(1, |<var>P</var>| × min<sub><var>T</var> ∈ <var>P</var></sub> <var>p</var><sub><var>G,T</var></sub>) to adjust for inspecting them together.</p>
 
-    <h2 id="validation">Validation</h2>
+    <h2 id="validation">Fit and calibration checks</h2>
     <h3 id="model-comparison">Return levels by model</h3>
-    <p>Displayed differences are calculated from unrounded values. The local browser check compares the plotted values and the table with the generated package results.</p>
+    <p>Displayed differences use unrounded values. Interval bounds are rounded to one decimal place.</p>
     <div class="table-scroll" role="region" aria-label="Return-level table" tabindex="0">
       <table class="return-values">
         <caption id="model-caption">Table 1. Model estimates in degrees Celsius.</caption>
@@ -67,6 +67,7 @@
         <tbody id="return-rows"></tbody>
       </table>
     </div>
+    <p id="source-step" hidden></p>
     <h3 id="calibration">Rank calibration and reference checks</h3>
     <p id="shape-scope"></p>
     <div id="shape-table"></div>
@@ -88,7 +89,7 @@
     </details>
 
     <h2 id="limitations">Limitations</h2>
-    <p>The rank calculation assumes independent summer maxima from the specified stationary model. The finite-sample guarantee applies at the predeclared shape points and periods. The likelihood profile describes fit over the same shape points and leaves the calibration grid fixed.</p>
+    <p>The finite-sample guarantee is joint over independent summer maxima from the specified stationary model and a freshly drawn reference. It applies at the predeclared shape points and periods. This archived example uses a fixed seed for replay, and repeated use of a fixed reference can have a different false-alert rate.</p>
     <p>A full fit whose support excludes the measured record needs review before its return levels can inform risk decisions. The bootstrap intervals are pointwise and conditional on each fitted model. The station analysis describes sensitivity in the observed period. Operational thresholds and attribution require separate evidence.</p>
 
     <h2 id="reproduce">Reproduce</h2>

@@ -2,7 +2,7 @@
 
 ![Estimated changes in Kamloops 50-year heat return levels when the 2021 record is included](docs/record-leverage.png)
 
-<sub>Figure 1. Full and record-withheld fits on a shared temperature scale. Gray bars show pointwise 95% bootstrap intervals for the full fits where available.</sub>
+<sub>Figure 1. Full and record-withheld fits. Gray bars show pointwise 95% bootstrap intervals. The GEV L-moment fit excludes the observed record from its support.</sub>
 
 Record Leverage measures how much the hottest observed summer changes a fitted heat return level and compares that shift with a reference that reselects the hottest summer in each simulated series. In an independent Gumbel experiment at a nominal 5% level, the matched reference produced **4.87%** false alerts. Deleting an arbitrary summer in the reference raised the false-alert rate to **99.55%**. [Interactive case](docs/index.html) · [Simulation study](validation/PERFORMANCE.md)
 
@@ -18,7 +18,9 @@ uv sync --locked
 uv run --locked record-leverage validation/kamloops-summer-maxima.csv --period 50
 ```
 
-The CSV accepts one finite block maximum per row in the named column, ordered by time. With a different column, pass `--column NAME`. The output includes the selected record index, two sets of fitted parameters, full and record-withheld estimates, support checks and reference ranks. Repeat `--period` for a prespecified group of return periods. Use `--help` for the complete argument list. [Python API examples](#python-api)
+The CSV accepts one finite block maximum per row in the named column, ordered by time. With a different column, pass `--column NAME`. When `complete_summer` is present, provide a valid flag on every row. The output reports the record index, fits, support and ranks. A model whose full or withheld sample cannot be fitted reports `status: "unavailable"`, a `reason` and null results. Valid results for the other model remain available. Repeat `--period` for prespecified periods. [Python API example](#python-api)
+
+Each run draws a fresh reference by default and returns its `reference_seed`. Pass that integer to `--seed` to replay the same reference with the same analysis settings. The JSON labels fresh and replayed references in `reference_sampling`. The archived case uses a fixed seed to reproduce its published ranks.
 
 Open `docs/index.html` from a checkout to explore the case offline.
 
@@ -26,7 +28,7 @@ Open `docs/index.html` from a checkout to explore the case offline.
 
 For ordered block maxima, estimate the Gumbel or GEV parameters by L-moments. Remove the largest value, breaking ties by input order, then fit again. The number shown in temperature units is the full-fit return level minus the withheld-fit return level. The calibrated diagnostic divides that signed shift by the full-fit scale. The return level for period `T` is the model quantile at `1 − 1/T`. [Formulas and derivation](paper/note.md)
 
-In each stationary simulation, find that sample's own maximum and run the same two fits. At a fixed shape the statistic is invariant to location and positive scale changes. Under independent sampling and a correct generating shape, the observed score and the simulated scores are exchangeable. Count ties in the upper tail and include the observation when computing the rank, `(1 + count(reference scores ≥ observed score)) / (B + 1)`. Invalid simulated scores count conservatively in the upper tail. An invalid observed fit prevents an alert. [Calibration proof and assumptions](paper/note.md)
+In each stationary simulation, find that sample's own maximum and run the same two fits. At a fixed shape the statistic is invariant to location and positive scale changes. With a correct generating shape and a freshly drawn reference independent of the observation, the scores are exchangeable. Count ties in the upper tail and include the observation when computing the rank, `(1 + count(reference scores ≥ observed score)) / (B + 1)`. Invalid simulated scores count conservatively in the upper tail. An invalid observed fit prevents an alert for its model. [Calibration proof and assumptions](paper/note.md)
 
 The maximum rank over a prespecified shape grid controls the test over that finite null family. The preview also reports a Bonferroni rank for inspecting the prespecified return periods as a group. Midpoint simulations probe behavior between the grid points empirically. A result that is typical under a long-tailed reference can still be influential on the temperature scale. [Calibration and detection study](validation/PERFORMANCE.md)
 
@@ -34,16 +36,16 @@ The maximum rank over a prespecified shape grid controls the test over that fini
 
 ### Kamloops case
 
-The fixed case uses **70 complete summers** from the homogenized station series. The **47.3°C** record is included in the full fits. All values in the table use the same 2021 reference date. Change is calculated from unrounded estimates before rounding the display. Intervals are pointwise 95% parametric bootstrap intervals for the full-fit level, conditional on the row's fitted model. [Case JSON](validation/case.json) · [Source and complete-summer rules](data/README.md)
+The fixed case uses **70 complete summers** from the homogenized station series. The **47.3°C** record is included in the full fits. All values use the same 2021 reference date. Changes use unrounded estimates. The pointwise 95% parametric bootstrap intervals for the full fit use 1,599 replicates per supported model, with bounds shown to one decimal place. [Case JSON](validation/case.json) · [Source and complete-summer rules](data/README.md)
 
 | 50-year level, °C | All summers | Record withheld | Change | Full-fit interval |
 | --- | ---: | ---: | ---: | --- |
-| Gumbel, L-moments | 43.090 | 42.424 | +0.666 | 41.727–44.514 |
+| Gumbel, L-moments | 43.090 | 42.424 | +0.666 | 41.7–44.5 |
 | GEV, L-moments | 41.733 | 40.597 | +1.137 | Withheld due to fitted support |
-| GEV, stationary likelihood | 43.084 | 40.562 | +2.522 | 41.104–44.772 |
-| GEV, linear location trend | 43.683 | 41.074 | +2.609 | 41.866–45.168 |
+| GEV, stationary likelihood | 43.084 | 40.562 | +2.522 | 41.3–44.6 |
+| GEV, linear location trend | 43.683 | 41.074 | +2.609 | 41.8–45.3 |
 
-**The GEV L-moment fit puts its upper endpoint at 44.22°C, below the observed record.** Its change still describes the behavior of that estimator. Use the likelihood rows to inspect what happens when the fitting procedure requires all sample points to lie in support. The fitted trend row is a sensitivity analysis at the common reference time. The intervals remain conditional on each model, and model choice, trends outside the analysis window and serial dependence remain uncertainty sources. [Case fit and profile evidence](validation/case.json)
+**The GEV L-moment fit puts its upper endpoint at 44.22°C, below the observed record.** Its change still describes the behavior of that estimator. The likelihood rows require all fitted points to lie in support. Allowing a location step at the 2013 switch in the contributing station changes the 50-year trend-fit shift from **+2.609°C to +3.024°C** at the same reference date. Across five repeat seeds, the Gumbel interval's upper bound spanned 0.38°C with 399 draws and 0.25°C with 1,599 draws. The interval remains conditional on its fitted model and retains simulation error. [Case fits, station step and bootstrap checks](validation/case.json)
 
 Across the preset shape points the GEV L-moment reference ranks for the 50-year level range from **0.010% to 95.55%**. The largest rank is **95.55%**, so the fixed-grid procedure gives no alert at the 5% level. The largest rank occurs at shape +0.45, whose stationary log likelihood is 20.19 units below the best constrained fit. The strongest likelihood among the grid points occurs at −0.15, just 0.39 units below the best fit. The profile is descriptive and leaves the prespecified calibration grid intact. [Reference ranks, resolution and profile](validation/case.json)
 
@@ -51,11 +53,12 @@ Across the preset shape points the GEV L-moment reference ranks for the 50-year 
 
 - The package fits agree with the independent `lmoments3` implementation across **28** parameters, endpoints and return levels in the public case. The largest absolute difference is **1.68 × 10⁻⁶**. Core tests also check the fitted-Gumbel identity, the known-scale Gumbel identity, positivity of supported fits and likelihood calculations against an independent numerical implementation. [Independent comparison table](validation/independent-lmom.csv) · [Core tests](tests/test_core.py)
 - Known-shape stationary GEV false-alert rates were **4.40%–5.27%** across the tested shapes and periods. With a fixed-year four-scale shock in the short-tailed experiment, the known-shape 50-year shift alerted **87.72%** of the time, compared with **85.67%** for the standardized maximum and **86.60%** for the top-two gap. The broad grid produced **0/6,000** alerts even under the largest tested shock, illustrating the power cost of broad shape protection. [Rate table and Monte Carlo error](validation/simulation_rates.csv) · [Study design and limits](validation/PERFORMANCE.md)
+- The former fixed bank gave **5.511%** false alerts for Gumbel and **5.430%** for GEV at the positive grid edge, at a nominal 5%. The follow-up compares redrawn banks and rounded samples. After targeting comparable worst-case false-alert rates across the tested shapes, the shift, maximum and gap each gave **0/24,000** alerts at both tested shock sizes, including with a recalibrated support gate. [Follow-up simulation results](validation/REVIEW_STUDY.md)
 - The static browser renders values generated by the package. The parity check compares charts, ranks, the support warning, and control states to independently loaded result files. [Browser check](validation/browser-check.json) · [Reproduction index](validation/README.md)
 
 ## Limitations
 
-The exact rank argument applies to a fixed window, statistic and generating shape. Searching stations, changing the time window after seeing the data, rounded observations, warming or serial dependence can change the reference distribution. The experiments quantify specific departures. This is a historical model diagnostic for a station series. Forecasting future heat hazards and climate attribution require their own designs. [Study and stress tests](validation/PERFORMANCE.md)
+The exact rank argument averages jointly over the sample and independent reference generation for a fixed window, statistic and on-grid generating shape. Reusing one fixed reference can change the conditional false-alert rate. Searching stations, changing the window after seeing the data, rounding, warming and serial dependence can also change calibration. The historical case covers one station. Forecasting hazards and attributing changes require separate designs. [Study and stress tests](validation/PERFORMANCE.md) · [Fixed-reference and rounding checks](validation/REVIEW_STUDY.md)
 
 ## Reproduction
 

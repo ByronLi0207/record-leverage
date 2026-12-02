@@ -12,16 +12,18 @@ from lmoments3 import distr
 import numpy as np
 from numpy.typing import NDArray
 from scipy import stats
+from scipy.optimize import minimize_scalar
 
-from record_leverage.audit import PERIODS, SHAPES, analyze, compare_fits
+from record_leverage.audit import PERIODS, REFERENCE_SEED, SHAPES, analyze, compare_fits
 from record_leverage.core import Fit, fit_lmom, fit_mle, gev_log_likelihood, gev_ppf
 from record_leverage.data import summer_maxima, verify_station_member, write_maxima
 
 REPO = Path(__file__).resolve().parents[1]
 VALIDATION = REPO / "validation"
 FIRST_YEAR, LAST_YEAR, REFERENCE_YEAR = 1951, 2023, 2021
-BOOTSTRAP_DRAWS = 399
+BOOTSTRAP_DRAWS = 1599
 BOOTSTRAP_SEED = 2026120201
+SOURCE_STEP_YEAR = 2013
 
 
 def write_json(path: Path, payload: Any) -> None:
@@ -137,6 +139,65 @@ def fixed_scale_check(values: NDArray[np.float64]) -> dict[str, float]:
             "absolute_error": float(abs(direct - identity))}
 
 
+def bootstrap_seed_check(fit: Fit, n: int) -> dict[str, Any]:
+    """Measure endpoint variability across identical seeds at two draw counts."""
+    seeds = (1, 2, 3, 4, 5)
+    checks = {}
+    for draws in (399, BOOTSTRAP_DRAWS):
+        uppers = []
+        for seed in seeds:
+            uniforms = np.random.default_rng(seed).random((draws, n))
+            uniforms = np.maximum(uniforms, np.nextafter(0.0, 1.0))
+            intervals, _, _ = bootstrap_levels(fit, (50,), "gumbel-lmom", uniforms,
+                                               None, support_ok=True)
+            if intervals is None:
+                raise RuntimeError("Gumbel bootstrap precision check could not form an interval")
+            uppers.append(intervals[0][1])
+        checks[str(draws)] = {"upper_endpoints_c": uppers, "span_c": max(uppers) - min(uppers)}
+    return {"seeds": list(seeds), "by_draw_count": checks}
+
+
+def source_step_sensitivity(
+    values: NDArray[np.float64], years: NDArray[np.int_], record: int,
+    trending: tuple[Fit, Fit],
+) -> dict[str, Any]:
+    """Profile a fixed source-year step in the location trend, on both sample sets."""
+    keep = np.arange(len(values)) != record
+    all_times = (years - REFERENCE_YEAR) / 10
+    all_post = years >= SOURCE_STEP_YEAR
+    bound = float(np.ptp(values))
+
+    def profile(sample, times, post, trend):
+        def evaluate(step):
+            adjusted = sample - step * post
+            fit = fit_mle(adjusted, times)
+            return -gev_log_likelihood(fit, adjusted, times), fit
+
+        baseline = gev_log_likelihood(trend, sample, times)
+        grid = np.linspace(-bound, bound, 13)
+        losses = [evaluate(step)[0] for step in grid]
+        best = int(np.argmin(losses))
+        optimum = minimize_scalar(lambda step: evaluate(step)[0], method="bounded",
+                                  bounds=(grid[max(0, best - 1)], grid[min(len(grid) - 1, best + 1)]))
+        step = float(optimum.x) if optimum.success and optimum.fun < losses[best] else float(grid[best])
+        loss, fit = evaluate(step)
+        if -loss < baseline:
+            step, loss, fit = 0.0, -baseline, trend
+        return {
+            "step_c": step, "parameters": {"location": fit.location, "scale": fit.scale,
+                                          "shape": fit.shape, "slope": fit.slope},
+            "log_likelihood": -loss, "trend_only_log_likelihood": baseline,
+        }, [fit.return_level(period) + step * (REFERENCE_YEAR >= SOURCE_STEP_YEAR)
+            for period in PERIODS]
+
+    full, full_levels = profile(values, all_times, all_post, trending[0])
+    withheld, withheld_levels = profile(values[keep], all_times[keep], all_post[keep], trending[1])
+    return {"step_year": SOURCE_STEP_YEAR, "step_search_bound_c": bound,
+            "full": full, "withheld": withheld,
+            "periods": [{"period": period, "full": before, "withheld": after, "shift": before - after}
+                        for period, before, after in zip(PERIODS, full_levels, withheld_levels)]}
+
+
 def build_case() -> None:
     frozen = verify_station_member(REPO / "data/kamloops-tmax.txt.gz", REPO / "data/provenance.json")
     summers = summer_maxima(frozen, FIRST_YEAR, LAST_YEAR)
@@ -144,7 +205,7 @@ def build_case() -> None:
     x = np.asarray([row.maximum_c for row in complete], dtype=float)
     years = np.asarray([row.year for row in complete])
     times = (years - REFERENCE_YEAR) / 10
-    report = analyze(x)
+    report = analyze(x, seed=REFERENCE_SEED)
     index = report["record_index"]
     record = complete[index]
     kept = np.delete(x, index)
@@ -181,7 +242,9 @@ def build_case() -> None:
         excluded_years=[row.year for row in summers if not row.complete_summer],
         record={"value": record.maximum_c, "year": record.year, "date": record.maximum_date.isoformat()},
         bootstrap={"seed": BOOTSTRAP_SEED, "draws_per_model": BOOTSTRAP_DRAWS, "nominal_level": 0.95,
-                   "minimum_retained_fraction": 0.90},
+                   "minimum_retained_fraction": 0.90,
+                   "gumbel_50_seed_check": bootstrap_seed_check(fit_lmom(x, "gumbel"), len(x))},
+        source_step_sensitivity=source_step_sensitivity(x, years, index, trending),
         stationary_shape_profile=shape_profile(x, mle),
         independent_checks={
             "lmoments3_cases": len(checks),
