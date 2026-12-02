@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,7 +16,13 @@ const results = JSON.parse(await readFile(caseFile, "utf8"));
 const study = JSON.parse(await readFile(studyFile, "utf8"));
 const fields = ["before", "after", "delta", "endpoint"];
 const pageUrl = pathToFileURL(join(root, "docs", "index.html")).href;
-const hero = await readFile(join(root, "docs", "record-leverage.svg"), "utf8");
+
+async function checkFigureFile(figure) {
+  const bytes = await readFile(join(root, "docs", figure.src));
+  assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", `Invalid PNG: ${figure.src}`);
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), figure.sha256,
+               `PNG does not match the plotted-value manifest: ${figure.src}`);
+}
 
 function findChrome() {
   if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
@@ -102,6 +109,16 @@ try {
   await metrics(1440, 1080);
   await command("Page.navigate", { url: pageUrl });
   await waitFor(() => evaluate((url) => location.href === url && document.readyState === "complete", pageUrl));
+  assert.deepEqual(await evaluate(() => ({
+    white: getComputedStyle(document.body).backgroundColor,
+    nativeControl: document.querySelector("#return-period")?.tagName ?? null,
+    chart: document.querySelector("#return-figure")?.tagName ?? null,
+  })), { white: "rgb(255, 255, 255)", nativeControl: "SELECT", chart: "IMG" },
+  "The article must use its white template, a native period control, and a generated plot");
+  const paragraphWidth = await evaluate(() => document.querySelector("#case-intro").getBoundingClientRect().width);
+  assert(paragraphWidth >= 560 && paragraphWidth <= 800, "Prose column is outside the article width");
+  assert.deepEqual(await evaluate(() => [...document.querySelectorAll("main h2")].map((item) => item.id)),
+                   ["method", "validation", "limitations", "reproduce", "references"]);
   assert.equal(await evaluate(() => document.querySelector("#load-error").hidden), true, "Static data did not load");
   assert(isDeepStrictEqual(await evaluate(() => window.recordLeverage), results),
          "Generated case data do not match validation/case.json");
@@ -118,53 +135,50 @@ try {
       [shape, profile.relative_log_likelihood[index]]));
   }
 
-  const heroState = await evaluate((markup) => {
-    const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
-    if (doc.querySelector("parsererror")) throw Error("README chart is invalid SVG");
-    return {
-      rows: [...doc.querySelectorAll("[data-model]")].map((row) => ({
-        id: row.dataset.model,
-        support: row.dataset.support === "true",
-        ...Object.fromEntries([...row.querySelectorAll("[data-field]")]
-          .map((field) => [field.dataset.field, Number(field.dataset.value)])),
-      })),
-      matched: Number(doc.querySelector("[data-study-field='matched']").dataset.value),
-      arbitrary: Number(doc.querySelector("[data-study-field='arbitrary']").dataset.value),
-    };
-  }, hero);
-  assert.deepEqual(heroState.rows, results.periods.find((entry) => entry.period === 50).models.map((model) => ({
-    id: model.id, support: model.support_ok, before: model.before, after: model.after, delta: model.delta,
-  })));
-  assert.equal(heroState.matched, study.gumbel_50.matched.rate);
-  assert.equal(heroState.arbitrary, study.gumbel_50.arbitrary_year_reference.rate);
+  const figures = JSON.parse(await readFile(join(root, "docs", "figure-points.json"), "utf8"));
+  assert.equal(figures["50"].src, "record-leverage.png");
+  assert.equal(figures.cover.src, "cover.png");
+  assert.equal(figures.cover.matched, study.gumbel_50.matched.rate);
+  assert.equal(figures.cover.arbitrary, study.gumbel_50.arbitrary_year_reference.rate);
+  await checkFigureFile(figures.cover);
 
-  const defaultPeriod = await evaluate(() => Number(document.querySelector("#controls [aria-pressed='true']").dataset.period));
+  const defaultPeriod = await evaluate(() => Number(document.querySelector("#return-period").value));
   assert.equal(defaultPeriod, 50);
+  assert.deepEqual(await evaluate(() => [...document.querySelector("#return-period").options].map((option) => Number(option.value))),
+                   results.periods.map((entry) => entry.period));
+  assert((await evaluate(() => document.querySelector("#case-intro").textContent)).includes(`${results.record.value.toFixed(1)} °C`));
   const comparisons = [];
   for (const entry of results.periods) {
+    const plotted = figures[String(entry.period)];
+    await checkFigureFile(plotted);
+    assert.deepEqual(plotted.rows, entry.models.map(({ id, before, after, delta, interval, endpoint_before, support_ok }) => ({
+      id, before, after, delta, interval, endpoint_before, support_ok,
+    })), `Plotted marker positions and intervals differ from the package for period ${entry.period}`);
     await evaluate((period) => {
-      document.querySelector(`#controls [data-period="${period}"]`).click();
+      const control = document.querySelector("#return-period");
+      control.value = String(period);
+      control.dispatchEvent(new Event("change", { bubbles: true }));
     }, entry.period);
+    await waitFor(() => evaluate(() => {
+      const image = document.querySelector("#return-figure");
+      return image.complete && image.naturalWidth > 0;
+    }));
     const state = await evaluate((fieldNames) => {
-      const plot = document.querySelector("#return-rows");
-      const box = plot.getBoundingClientRect();
+      const image = document.querySelector("#return-figure");
+      const box = image.getBoundingClientRect();
       const rowState = (row) => Object.fromEntries(fieldNames.map((field) => {
         const label = row.querySelector(`[data-field="${field}"]`);
         return [field, label ? { raw: Number(label.dataset.value), text: label.textContent.trim() } : null];
       }));
       return {
-        active: Number(document.querySelector("#controls [aria-pressed='true']").dataset.period),
-        record: Number(document.querySelector("#record-label").dataset.value),
-        min: Number(plot.dataset.lower),
-        max: Number(plot.dataset.upper),
-        rows: [...plot.querySelectorAll("[data-model]")].map((row) => ({
+        active: Number(document.querySelector("#return-period").value),
+        displayedPeriod: document.querySelector("#period-value").textContent,
+        readout: document.querySelector("#status-text").textContent,
+        image: image.getAttribute("src"),
+        rows: [...document.querySelectorAll("#return-rows [data-model]")].map((row) => ({
           id: row.dataset.model,
           support: row.dataset.support,
           track: rowState(row),
-          markers: [...row.querySelectorAll("[data-marker]")].map((marker) => ({
-            field: marker.dataset.marker,
-            position: Number.parseFloat(marker.style.getPropertyValue("--pos")),
-          })),
           interval: row.querySelector("[data-interval]")?.dataset.interval ?? null,
         })),
         points: [...document.querySelectorAll("#shape-table [data-shape]")].map((point) => ({
@@ -179,14 +193,15 @@ try {
       };
     }, fields);
     assert.equal(state.active, entry.period);
-    assert.equal(state.record, results.record.value);
+    assert.equal(state.displayedPeriod, `${entry.period} years`);
+    assert(state.readout.includes(`${entry.period}-year`), "The text readout did not follow the selected period");
+    assert.equal(state.image, plotted.src);
     assert(state.width > 0, "Main chart has no rendered width");
     assert.equal(state.rows.length, entry.models.length);
     for (const model of entry.models) {
       const row = state.rows.find((candidate) => candidate.id === model.id);
       assert(row, `Missing model row ${model.id}`);
       assert.equal(row.support, String(model.support_ok));
-      assert.equal(row.markers.length, 2);
       for (const field of ["before", "after", "delta"]) {
         assert.equal(row.track[field].raw, model[field], `${model.id}: ${field} does not match package output`);
         const parsed = Number.parseFloat(row.track[field].text.replace("−", "-"));
@@ -196,11 +211,6 @@ try {
         assert.equal(row.track.endpoint.raw, model.endpoint_before);
       }
       assert.deepEqual(row.interval && row.interval.split(",").map(Number), model.interval);
-      for (const marker of row.markers) {
-        const theoreticalPosition = 100 * (model[marker.field] - state.min) / (state.max - state.min);
-        assert(Math.abs(marker.position - theoreticalPosition) < 1e-8,
-               `Wrong rendered marker position for ${model.id} ${marker.field}`);
-      }
     }
     assert.deepEqual(state.points, entry.calibration.grid_shapes.map((shape, j) => ({
       shape,
@@ -213,19 +223,29 @@ try {
     comparisons.push({ period: entry.period, model_rows: state.rows.length, shape_points: state.points.length });
   }
 
+  await evaluate(() => document.querySelector("#return-period").focus());
+  assert.equal(await evaluate(() => document.activeElement.id), "return-period");
   const targetPeriod = results.periods[0].period;
-  await evaluate((period) => document.querySelector(`#controls [data-period="${period}"]`).focus(), targetPeriod);
-  assert.equal(await evaluate(() => Number(document.activeElement.dataset.period)), targetPeriod);
-  const enterKey = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
-  await command("Input.dispatchKeyEvent", { ...enterKey, type: "keyDown", text: "\r" });
-  await command("Input.dispatchKeyEvent", { ...enterKey, type: "keyUp" });
-  await waitFor(() => evaluate((period) => Number(document.querySelector("#controls [aria-pressed='true']").dataset.period) === period, targetPeriod));
+  const digit = String(targetPeriod)[0];
+  const periodKey = { key: digit, code: `Digit${digit}`, windowsVirtualKeyCode: digit.charCodeAt(0) };
+  await command("Input.dispatchKeyEvent", { ...periodKey, type: "keyDown", text: digit, unmodifiedText: digit });
+  await command("Input.dispatchKeyEvent", { ...periodKey, type: "keyUp" });
+  await waitFor(() => evaluate((period) => document.querySelector("#period-value").textContent === `${period} years`, targetPeriod));
 
   const widths = [1440, 768, 390, 320];
   for (const width of widths) {
     await metrics(width, 1080);
     const scrollWidth = await evaluate(() => document.documentElement.scrollWidth);
     assert(scrollWidth <= width, `Page overflow at viewport width ${width} (document width ${scrollWidth})`);
+    const expandedWidth = await evaluate(() => {
+      const disclosures = [...document.querySelectorAll("main details")];
+      disclosures.forEach((item) => { item.open = true; });
+      const width = document.documentElement.scrollWidth;
+      disclosures.forEach((item) => { item.open = false; });
+      return width;
+    });
+    assert(expandedWidth <= width,
+           `Expanded validation overflows at viewport width ${width} (document width ${expandedWidth})`);
   }
   assert.deepEqual(pageErrors, []);
 

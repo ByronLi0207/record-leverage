@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := all
-.PHONY: all sync results test browser
+.PHONY: all sync results figures test browser
 
 export UV_CACHE_DIR := $(CURDIR)/.work/uv-cache
 export MPLCONFIGDIR := $(CURDIR)/.work/mpl
@@ -19,7 +19,11 @@ results: sync
 	.venv/bin/python validation/build_case.py
 	.venv/bin/python validation/study.py
 	.venv/bin/python validation/export_study.py
-	node validation/render-hero.mjs
+	.venv/bin/python validation/render_figures.py
+
+figures: sync
+	.venv/bin/python validation/render_figures.py
+	.venv/bin/python validation/study.py --figures-only
 
 test: sync
 	.venv/bin/python -m pytest --basetemp=.work/pytest -q

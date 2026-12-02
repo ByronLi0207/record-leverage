@@ -434,32 +434,37 @@ def make_plot(path: Path, summary: Row) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.ticker import PercentFormatter
+    from figure_style import COLORS, SANS, finish, new_figure, style_axes
 
-    plt.rcParams.update({
-        "svg.hashsalt": "record-leverage-validation",
-        "font.size": 10,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.linewidth": 0.8,
-        "text.color": "#16282c",
-        "axes.labelcolor": "#16282c",
-        "axes.labelsize": 10,
-        "xtick.color": "#38494c",
-        "ytick.color": "#38494c",
-    })
-    fig, (calibration, power) = plt.subplots(1, 2, figsize=(11.5, 4.7), facecolor="#fbfaf6")
-    fig.suptitle("Record-deletion calibration and detection", x=0.08, ha="left",
-                 fontsize=18, fontweight="bold", color="#16282c")
-    colours = {"known_shape": "#126c59", "grid_envelope": "#a95f34",
-               "D50": "#126c59", "max": "#315782", "gap": "#916033"}
-    labels = {"known_shape": "Known-shape reference", "grid_envelope": "Finite-grid envelope"}
+    plt.rcParams["svg.hashsalt"] = "record-leverage-validation"
+    settings = summary["settings"]
+    power_rows = summary["power_gev_50"]
+    four_scale = next(row for row in power_rows if row["shock"] == 4.0)
+    fig, calibration = new_figure(
+        title=f"The 50-year deletion shift flagged {four_scale['D50']:.2%} of four-scale shocks.",
+        subtitle=(f"Percent flagged at the nominal {settings['alpha']:.0%} level in "
+                  f"{settings['evaluation_runs']:,} evaluations per shape or shock size."),
+        height_px=1560, title_chars=43, subtitle_chars=94,
+    )
+    top = calibration.get_position().y1 - 0.045
+    calibration.set_position([0.13, 0.555, 0.54, top - 0.555])
+    power = fig.add_axes([0.13, 0.185, 0.54, 0.225])
+    for axis in (calibration, power):
+        style_axes(axis, grid_axis="y")
+
+    colours = {"known_shape": COLORS["main"], "grid_envelope": COLORS["ink"],
+               "D50": COLORS["main"], "max": "#595959", "gap": "#818181"}
+    calibration_labels = {
+        "known_shape": ("Known-shape reference", 0.30, 0.78, "-"),
+        "grid_envelope": ("Finite-grid envelope", 0.375, 0.37, "--"),
+    }
     all_d50 = [r for r in summary["stationary_gev"] if r["statistic"] == "D50"]
-    for method in ("known_shape", "grid_envelope"):
+    for method, (label, label_shape, label_y, line_style) in calibration_labels.items():
         rows = sorted((r for r in all_d50 if r["reference"] == method),
                       key=lambda row: row["generating_shape"])
         x = [row["generating_shape"] for row in rows]
         y = [row["rate"] for row in rows]
-        calibration.plot(x, y, color=colours[method], lw=1.65, label=labels[method])
+        calibration.plot(x, y, color=colours[method], lw=1.3, linestyle=line_style)
         for is_midpoint, marker in ((False, "o"), (True, "D")):
             points = [row for row in rows if (row["scenario"] == "stationary_midpoint") == is_midpoint]
             calibration.errorbar(
@@ -468,44 +473,56 @@ def make_plot(path: Path, summary: Row) -> None:
                 color=colours[method], markerfacecolor="white" if is_midpoint else colours[method],
                 linewidth=0.85, capsize=1.8, zorder=3,
             )
-    calibration.axhline(ALPHA, color="#737c75", lw=0.8, ls="--")
-    calibration.set(
-        xlabel="Generating GEV shape", ylabel="Alert proportion", ylim=(-0.003, 0.068),
-        title="Stationary samples · 50-year shift",
-    )
-    calibration.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
-    calibration.legend(loc="upper right", frameon=False, fontsize=8)
-    for key, label, marker in (
-        ("D50", "50-year deletion shift", "o"), ("max", "Standardized maximum", "s"),
-        ("gap", "Standardized top-two gap", "^"),
-    ):
-        rows = summary["power_gev_50"]
-        power.errorbar(
-            [row["shock"] for row in rows], [row[key] for row in rows],
-            yerr=[1.96 * row[key + "_mcse"] for row in rows], color=colours[key],
-            label=label, marker=marker, markersize=4.2, linewidth=1.6, capsize=2,
+        label_row = next(row for row in rows if row["generating_shape"] == label_shape)
+        calibration.annotate(
+            label, xy=(label_shape, label_row["rate"]), xytext=(1.045, label_y),
+            textcoords="axes fraction", ha="left", va="center",
+            fontsize=9.0, family=SANS, color=colours[method],
+            arrowprops={"arrowstyle": "-", "color": colours[method], "lw": 0.75, "relpos": (0, 0.5)},
         )
-    power.axhline(ALPHA, color="#737c75", lw=0.8, ls="--")
+    calibration.set(
+        xlabel="Generating GEV shape", ylim=(-0.003, 0.068),
+        xticks=(-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45), yticks=(0, 0.02, 0.04, 0.06),
+    )
+    calibration.set_title("Stationary samples", loc="left", pad=9, family=SANS,
+                          fontsize=11.5, fontweight="bold", color=COLORS["ink"])
+
+    for key, label, marker, line_style, label_y in (
+        ("max", "Standardized maximum", "s", "--", 0.45),
+        ("gap", "Standardized top-two gap", "^", ":", 0.59),
+        ("D50", "Deletion shift", "o", "-", 0.73),
+    ):
+        power.errorbar(
+            [row["shock"] for row in power_rows], [row[key] for row in power_rows],
+            yerr=[1.96 * row[key + "_mcse"] for row in power_rows], color=colours[key],
+            marker=marker, markersize=4.5, linewidth=1.3, linestyle=line_style, capsize=2,
+        )
+        power.annotate(
+            f"{four_scale[key]:.2%} {label}", xy=(four_scale["shock"], four_scale[key]),
+            xytext=(1.045, label_y), textcoords="axes fraction", ha="left", va="center",
+            fontsize=9.0, family=SANS, color=colours[key],
+            arrowprops={"arrowstyle": "-", "color": colours[key], "lw": 0.75, "relpos": (0, 0.5)},
+        )
     power.set(
-        xlabel="Added heat to a prespecified year (scale units)", ylabel="Alert proportion",
-        ylim=(-0.01, 1.04), title=f"Single-year shock · GEV shape {STRESS_SHAPE:.2f}",
+        xlabel="Heat added to one prespecified year (scale units)", ylim=(-0.01, 1.07),
+        xticks=[row["shock"] for row in power_rows], yticks=(0, 0.25, 0.50, 0.75, 1.0),
     )
-    power.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
-    power.legend(loc="upper left", frameon=False, fontsize=8)
+    power.set_title(f"Single-year shocks with a known-shape reference (ξ = {settings['stress_shape']:.2f})", loc="left",
+                    pad=9, family=SANS, fontsize=11.5, fontweight="bold", color=COLORS["ink"])
+    power.text(1.045, 0.87, "Four-scale shock", transform=power.transAxes,
+               fontsize=9, fontweight="bold", family=SANS, color=COLORS["ink"])
     for axis in (calibration, power):
-        axis.set_facecolor("#fbfaf6")
-        axis.grid(axis="y", alpha=0.28)
-        axis.set_axisbelow(True)
-    fig.subplots_adjust(left=0.083, right=0.97, bottom=0.20, top=0.81, wspace=0.33)
-    fig.text(
-        .083, .058, "Filled circles mark grid points and open diamonds mark midpoints. Bars show ±1.96 evaluation MCSE.",
-        fontsize=9, color="#435357",
-    )
+        axis.axhline(settings["alpha"], color=COLORS["muted"], lw=0.8, ls=(0, (2, 2)))
+        axis.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+        axis.xaxis.label.set(family=SANS, fontsize=10, color=COLORS["dek"])
+
+    finish(fig, note="Open diamonds mark shape midpoints. Bars show ±1.96 evaluation MCSE.",
+           source="validation/study_summary.json and validation/simulation_rates.csv",
+           credit="ByronLi0207/record-leverage", path=path.with_suffix(".png"))
     with StringIO() as svg:
-        fig.savefig(svg, format="svg", metadata={"Date": None})
+        fig.savefig(svg, format="svg", metadata={"Date": None}, facecolor="white")
         clean_svg = "\n".join(line.rstrip() for line in svg.getvalue().splitlines()) + "\n"
     path.write_text(clean_svg, encoding="utf-8")
-    plt.close(fig)
 
 
 def main() -> None:
@@ -513,7 +530,13 @@ def main() -> None:
     parser.add_argument("--reference-runs", type=int, default=REFERENCE_RUNS)
     parser.add_argument("--evaluation-runs", type=int, default=EVALUATION_RUNS)
     parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parent)
+    parser.add_argument("--figures-only", action="store_true",
+                        help="Redraw the plots from the existing study summary.")
     args = parser.parse_args()
+    if args.figures_only:
+        summary = json.loads((args.output_dir / "study_summary.json").read_text(encoding="utf-8"))
+        make_plot(args.output_dir / "simulation.svg", summary)
+        return
     rates, reference_quality, examples = simulate(args.reference_runs, args.evaluation_runs)
     summary = compact_summary(rates, examples, args.reference_runs, args.evaluation_runs)
     args.output_dir.mkdir(parents=True, exist_ok=True)

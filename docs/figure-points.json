@@ -1,0 +1,161 @@
+{
+  "20": {
+    "src": "record-leverage-20.png",
+    "rows": [
+      {
+        "id": "gumbel-lmom",
+        "before": 41.585404474375245,
+        "after": 41.06688188180325,
+        "delta": 0.5185225925719976,
+        "interval": [
+          40.529227640712556,
+          42.71465966845395
+        ],
+        "endpoint_before": null,
+        "support_ok": true
+      },
+      {
+        "id": "gev-lmom",
+        "before": 41.01453849598295,
+        "after": 40.22123034989674,
+        "delta": 0.7933081460862041,
+        "interval": null,
+        "endpoint_before": 44.21667211978115,
+        "support_ok": false
+      },
+      {
+        "id": "gev-mle",
+        "before": 41.83923110034716,
+        "after": 40.19936715242862,
+        "delta": 1.639863947918542,
+        "interval": [
+          40.54892642169328,
+          42.840098811867584
+        ],
+        "endpoint_before": 54.00654424699628,
+        "support_ok": true
+      },
+      {
+        "id": "gev-trend",
+        "before": 42.541292347408195,
+        "after": 40.72802157234991,
+        "delta": 1.8132707750582853,
+        "interval": [
+          41.16783276714028,
+          43.648891410283895
+        ],
+        "endpoint_before": 52.02452492887629,
+        "support_ok": true
+      }
+    ],
+    "sha256": "f331a6d3e55446e6f7c5fe26047b764d010bdf0ea19e65475f201eec4f45f256"
+  },
+  "50": {
+    "src": "record-leverage.png",
+    "rows": [
+      {
+        "id": "gumbel-lmom",
+        "before": 43.08990292624459,
+        "after": 42.423537240460256,
+        "delta": 0.666365685784335,
+        "interval": [
+          41.72729480047403,
+          44.51442196168066
+        ],
+        "endpoint_before": null,
+        "support_ok": true
+      },
+      {
+        "id": "gev-lmom",
+        "before": 41.73336024312166,
+        "after": 40.596768019247655,
+        "delta": 1.136592223874004,
+        "interval": null,
+        "endpoint_before": 44.21667211978115,
+        "support_ok": false
+      },
+      {
+        "id": "gev-mle",
+        "before": 43.08400293689084,
+        "after": 40.56170581785779,
+        "delta": 2.5222971190330483,
+        "interval": [
+          41.10406606254464,
+          44.7717105699114
+        ],
+        "endpoint_before": 54.00654424699628,
+        "support_ok": true
+      },
+      {
+        "id": "gev-trend",
+        "before": 43.68290808117525,
+        "after": 41.073775722285035,
+        "delta": 2.609132358890214,
+        "interval": [
+          41.865815338991915,
+          45.16848447019205
+        ],
+        "endpoint_before": 52.02452492887629,
+        "support_ok": true
+      }
+    ],
+    "sha256": "1b9b2184d6d03c48403a62a63e8f965943b86dabcded436ceb4f97825f6b9fe3"
+  },
+  "100": {
+    "src": "record-leverage-100.png",
+    "rows": [
+      {
+        "id": "gumbel-lmom",
+        "before": 44.21731280097287,
+        "after": 43.4401595214952,
+        "delta": 0.7771532794776732,
+        "interval": [
+          42.620156290413455,
+          45.86309053560062
+        ],
+        "endpoint_before": null,
+        "support_ok": true
+      },
+      {
+        "id": "gev-lmom",
+        "before": 42.16411209001305,
+        "after": 40.79017286040317,
+        "delta": 1.3739392296098814,
+        "interval": null,
+        "endpoint_before": 44.21667211978115,
+        "support_ok": false
+      },
+      {
+        "id": "gev-mle",
+        "before": 43.932578149140056,
+        "after": 40.74666669912518,
+        "delta": 3.1859114500148777,
+        "interval": [
+          41.41037768572434,
+          46.13177626042465
+        ],
+        "endpoint_before": 54.00654424699628,
+        "support_ok": true
+      },
+      {
+        "id": "gev-trend",
+        "before": 44.447367569894894,
+        "after": 41.24921277451307,
+        "delta": 3.198154795381825,
+        "interval": [
+          42.19616986374471,
+          46.37751796410113
+        ],
+        "endpoint_before": 52.02452492887629,
+        "support_ok": true
+      }
+    ],
+    "sha256": "996a703166f63c47c4ba0f4c22ef3146d71fa858a4259282f2586aa1028d988b"
+  },
+  "cover": {
+    "src": "cover.png",
+    "matched": 0.048666666666666664,
+    "arbitrary": 0.9955,
+    "sha256": "a97240d1383923a99f1aa19ad886792a3786d764fd16b471cee0506503f1fc97"
+  }
+}

@@ -95,3 +95,5 @@ For each support-valid full fit, the parametric percentile interval simulates fr
 ## Scope of the evidence
 
 The simulations quantify alert rates under stationary generating shapes and compare detection against a standardized maximum and top-two gap. They also probe one-year shifts, a warming trend, and serial dependence under a stationary reference. Trial Monte Carlo errors condition on the simulated reference bank. The historical analysis concerns one defined station window, and the support-aware fits are comparisons under specified models. Causal attribution, searching other stations or windows, and operational thresholds require separate analyses. [Simulation design and results](../validation/PERFORMANCE.md)
+
+![Calibration under stationary samples and detection of a prespecified single-year heat shock.](../validation/simulation.svg)

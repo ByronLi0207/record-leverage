@@ -11,7 +11,7 @@
 
   const number = (value) => value.toLocaleString("en-US");
   const level = (value) => value.toFixed(3).replace("-", "−");
-  const delta = (value) => (value < 0 ? "−" : "+") + level(Math.abs(value)) + "°C";
+  const shift = (value) => (value < 0 ? "−" : "+") + level(Math.abs(value)) + " °C";
   const pct = (value, digits = 1) => (100 * value).toFixed(digits) + "%";
   const tailPct = (value) => pct(value, value > 0 && value < 0.001 ? 3 : 1);
   const displayShape = (value) => value.toFixed(2).replace("-", "−");
@@ -22,115 +22,96 @@
     element.textContent = text;
   };
 
-  const range = results.periods.flatMap((entry) =>
-    entry.models.flatMap((model) => [model.before, model.after, ...(model.interval ?? [])]));
-  range.push(results.record.value);
-  const minimum = Math.min(...range);
-  const maximum = Math.max(...range);
-  const paddedSpan = Math.max(1, (maximum - minimum) * 1.13);
-  const rawTick = paddedSpan / 6;
-  const magnitude = 10 ** Math.floor(Math.log10(rawTick));
-  const step = [1, 2, 2.5, 5, 10].map((unit) => magnitude * unit).find((tick) => tick >= rawTick);
-  const lower = Math.floor((minimum - .05 * paddedSpan) / step) * step;
-  const upper = Math.ceil((maximum + .05 * paddedSpan) / step) * step;
-  const position = (value) => 100 * (value - lower) / (upper - lower);
-  const ticks = Array.from({ length: 1 + Math.round((upper - lower) / step) },
-    (_, index) => Math.round((lower + index * step) * 1e6) / 1e6);
-  const gridLines = ticks.map((value) => `<i class="grid-line" style="--pos:${position(value)}%"></i>`).join("");
-  const recordLine = `<i class="record-line" style="--pos:${position(results.record.value)}%"></i>`;
+  const nominalBootstrap = pct(results.bootstrap.nominal_level, 0);
+  const matched = study.gumbel_50.matched;
+  const naive = study.gumbel_50.arbitrary_year_reference;
+  const nominalAlert = pct(study.settings.alpha, 0);
 
-  const rows = byId("return-rows");
-  rows.dataset.lower = String(lower);
-  rows.dataset.upper = String(upper);
-
-  function band(kind, pair, data = "") {
-    const [start, end] = [...pair].sort((a, b) => a - b);
-    return `<i class="${kind}" style="--pos:${position(start)}%;--distance:${position(end) - position(start)}%" ${data}></i>`;
-  }
-
-  function marker(field, value) {
-    const style = `--pos:${position(value)}%`;
-    return `<i class="marker${field === "before" ? " filled" : ""}" style="${style}" data-marker="${field}"></i>`;
-  }
-
-  function plotRow(model) {
-    const label = escape(model.label);
-    let status = "";
+  function modelRow(model) {
+    let warning = "";
     if (!model.support_ok) {
-      const finite = Number.isFinite(model.endpoint_before);
-      const recordOutside = finite && model.endpoint_before <= results.record.value;
-      const endpoint = finite ? ` · upper endpoint <span data-field="endpoint" data-value="${model.endpoint_before}">${model.endpoint_before.toFixed(2)}°C</span>` : "";
-      status = `<span class="model-status"><strong>${recordOutside ? "Record outside support" : "Support conflict"}</strong>${endpoint}</span>`;
+      const finiteEndpoint = Number.isFinite(model.endpoint_before);
+      const conflict = finiteEndpoint && model.endpoint_before <= results.record.value
+        ? "Record outside support" : "Support conflict";
+      const endpoint = finiteEndpoint
+        ? ` · upper endpoint <span data-field="endpoint" data-value="${model.endpoint_before}">${model.endpoint_before.toFixed(2)} °C</span>`
+        : "";
+      warning = `<span class="model-status">${conflict}${endpoint}</span>`;
     }
-    const intervalBand = model.interval ? band("interval", model.interval, `data-interval="${model.interval.join(",")}"`) : "";
-    const intervalReadout = model.interval
-      ? `<span class="level-interval" aria-label="Full-fit interval ${model.interval[0].toFixed(2)} to ${model.interval[1].toFixed(2)} degrees Celsius">[${model.interval.map((value) => value.toFixed(2)).join(", ")}]</span>` : "";
-    const track = gridLines + recordLine + intervalBand + band("connector", [model.before, model.after]) +
-      marker("after", model.after) + marker("before", model.before);
-    return `<div class="return-row" data-model="${escape(model.id)}" data-support="${model.support_ok}">
-      <div class="model-label"><span class="model-name">${label}</span>${status}</div>
-      <div class="track" aria-hidden="true">${track}</div>
-      <div class="levels"><span class="mobile-label">All / withheld · </span><span class="level-before" data-field="before" data-value="${model.before}">${level(model.before)}</span> / <span class="level-after" data-field="after" data-value="${model.after}">${level(model.after)}</span>${intervalReadout}</div>
-      <div class="change" data-field="delta" data-value="${model.delta}">${delta(model.delta)}</div>
-    </div>`;
-  }
-
-  function renderPlot(entry) {
-    const axis = ticks.map((value) => `<span class="tick" style="--pos:${position(value)}%">${value}°C</span>`).join("");
-    rows.innerHTML = `<div class="return-heading" aria-hidden="true"><span>Model</span><span></span><span>All / withheld · °C</span><span>Shift</span></div>
-      ${entry.models.map(plotRow).join("")}
-      <div class="return-axis" aria-hidden="true"><span></span><div class="axis-track">${gridLines}${axis}</div><span></span><span></span></div>`;
+    const interval = model.interval
+      ? `<td data-interval="${model.interval.join(",")}">[${model.interval.map((value) => value.toFixed(2)).join(", ")}]</td>`
+      : "<td>—</td>";
+    return `<tr data-model="${escape(model.id)}" data-support="${model.support_ok}">
+      <th scope="row">${escape(model.label)}${warning}</th>
+      <td data-field="before" data-value="${model.before}">${level(model.before)}</td>
+      <td data-field="after" data-value="${model.after}">${level(model.after)}</td>
+      <td data-field="delta" data-value="${model.delta}">${shift(model.delta)}</td>
+      ${interval}</tr>`;
   }
 
   function renderCalibration(entry) {
-    const highlighted = entry.calibration;
-    setNumber(byId("max-p"), highlighted.gev_grid_max_p, tailPct(highlighted.gev_grid_max_p));
-    setNumber(byId("adjusted-p"), highlighted.gev_bonferroni_p, tailPct(highlighted.gev_bonferroni_p));
+    const calibration = entry.calibration;
+    setNumber(byId("max-p"), calibration.gev_grid_max_p, tailPct(calibration.gev_grid_max_p));
+    setNumber(byId("adjusted-p"), calibration.gev_bonferroni_p, tailPct(calibration.gev_bonferroni_p));
     byId("shape-scope").textContent = `Right-tail ranks for the ${entry.period}-year GEV L-moment shift under each specified shape (ξ).`;
-    const points = highlighted.grid_shapes.map((shape, index) => {
-      const p = highlighted.gev_grid_p[index];
-      const maxClass = p === highlighted.gev_grid_max_p ? " is-max" : "";
-      return `<div class="shape-point${maxClass}" data-shape="${shape}" data-p="${p}"><small>ξ = ${displayShape(shape)}</small><strong>${tailPct(p)}</strong></div>`;
+    const points = calibration.grid_shapes.map((shape, index) => {
+      const p = calibration.gev_grid_p[index];
+      return `<tr data-shape="${shape}" data-p="${p}"><th scope="row">${displayShape(shape)}</th><td>${tailPct(p)}</td></tr>`;
     });
-    byId("shape-table").innerHTML = `<div class="shape-grid" aria-label="Right-tail p-values by GEV shape">${points.join("")}</div>`;
-    const minP = tailPct(highlighted.resolution);
-    const gridVerdict = highlighted.gev_grid_max_p <= study.settings.alpha ? "flags" : "does not flag";
-    byId("shape-notes").textContent = `The displayed grid ${gridVerdict} this shift at the ${pct(study.settings.alpha, 0)} level. Each shape uses ${number(highlighted.reference_draws)} runs (rank resolution ${minP}). The across-period value uses Bonferroni adjustment.`;
+    byId("shape-table").innerHTML = `<table>
+      <caption>Table 2. Case calibration by generating shape.</caption>
+      <thead><tr><th scope="col">Shape ξ</th><th scope="col">Right-tail p-value</th></tr></thead>
+      <tbody>${points.join("")}</tbody></table>`;
+    const conclusion = calibration.gev_grid_max_p <= study.settings.alpha
+      ? `The maximum grid rank flags this shift at the ${nominalAlert} level.`
+      : `The maximum grid rank is above the ${nominalAlert} threshold.`;
+    byId("shape-notes").textContent = `${conclusion} Each shape uses ${number(calibration.reference_draws)} simulations with rank resolution ${tailPct(calibration.resolution)}.`;
   }
 
   function render(period) {
     const entry = results.periods.find((candidate) => candidate.period === period);
+    if (!entry) return;
     const gumbel = entry.models.find((candidate) => candidate.id === "gumbel-lmom");
     const gev = entry.models.find((candidate) => candidate.id === "gev-lmom");
-    byId("plot-title").textContent = `Estimated ${period}-year summer heat level`;
-    byId("finding").textContent = `Including ${results.record.year} shifts the ${period}-year level by ${delta(gumbel.delta)} under Gumbel and ${delta(gev.delta)} under GEV L-moment fits.`;
-    byId("status-text").textContent = `${period}-year return period selected`;
-    renderPlot(entry);
+    const image = byId("return-figure");
+    image.alt = `Estimated ${period}-year summer heat levels for four Kamloops model fits with the record included and withheld.`;
+    image.src = period === 50 ? "record-leverage.png" : `record-leverage-${period}.png`;
+    byId("period-value").textContent = `${period} years`;
+    byId("status-text").textContent = `Including the record moves the ${period}-year estimate by ${shift(gumbel.delta)} for Gumbel and ${shift(gev.delta)} for GEV under the L-moment fits.`;
+    byId("model-caption").textContent = `Table 1. Estimated ${period}-year levels in °C at the ${results.reference_year} reference year. Full-fit intervals have nominal ${nominalBootstrap} coverage.`;
+    byId("return-rows").innerHTML = entry.models.map(modelRow).join("");
     renderCalibration(entry);
-    for (const button of byId("controls").querySelectorAll("button")) {
-      button.setAttribute("aria-pressed", String(Number(button.dataset.period) === period));
-    }
   }
 
   function renderStudy() {
-    const matched = study.gumbel_50.matched;
-    const naive = study.gumbel_50.arbitrary_year_reference;
-    setNumber(byId("matched-rate"), matched.rate, pct(matched.rate));
-    setNumber(byId("naive-rate"), naive.rate, pct(naive.rate));
-    byId("simulation-narrative").textContent = `False-alert rates in ${number(matched.attempted)} independent stationary Gumbel evaluations at a ${pct(study.settings.alpha, 0)} nominal level. In both evaluations the hottest summer was withheld. Monte Carlo standard errors were ${(100 * matched.mcse).toFixed(2)} and ${(100 * naive.mcse).toFixed(2)} percentage points.`;
+    byId("simulation-narrative").textContent = `Both diagnostics withhold the hottest summer in ${number(matched.attempted)} independent stationary Gumbel evaluations at a nominal level of ${nominalAlert}. The reference samples differ in how they select a summer to withhold.`;
+    byId("false-alert-table").innerHTML = `<table>
+      <caption>Table 3. Simulated false-alert rates.</caption>
+      <thead><tr><th scope="col">Reference</th><th scope="col">False alerts / evaluations</th><th scope="col">Rate</th><th scope="col">MC SE (pp)</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Reselect the hottest summer</th><td>${number(matched.rejects)} / ${number(matched.attempted)}</td><td id="matched-rate"></td><td>${(100 * matched.mcse).toFixed(2)}</td></tr>
+        <tr><th scope="row">Withhold an arbitrary summer</th><td>${number(naive.rejects)} / ${number(naive.attempted)}</td><td id="naive-rate"></td><td>${(100 * naive.mcse).toFixed(2)}</td></tr>
+      </tbody>
+    </table>`;
+    setNumber(byId("matched-rate"), matched.rate, pct(matched.rate, 2));
+    setNumber(byId("naive-rate"), naive.rate, pct(naive.rate, 2));
     if (!study.power_gev_50?.length) return;
+
     byId("power-details").hidden = false;
-    byId("power-explanation").textContent = `Alert rates under an injected heat shock, calibrated at the generating shape (ξ = ${displayShape(study.settings.stress_shape)}). The same ${pct(study.settings.alpha, 0)} nominal level applies to the shift, standardized maximum, and top-two gap.`;
+    byId("power-explanation").textContent = `Each statistic is calibrated at the generating shape ξ = ${displayShape(study.settings.stress_shape)} with nominal level ${nominalAlert}.`;
     const metrics = study.power_gev_50.map((entry) => `<tr>
       <th scope="row">${entry.shock.toFixed(1)} × scale</th>
-      <td>${pct(entry.D50)}</td><td>${pct(entry.max)}</td><td>${pct(entry.gap)}</td>
+      <td data-field="shift" data-value="${entry.D50}">${pct(entry.D50)}</td>
+      <td data-field="maximum" data-value="${entry.max}">${pct(entry.max)}</td>
+      <td data-field="gap" data-value="${entry.gap}">${pct(entry.gap)}</td>
     </tr>`).join("");
-    byId("power-table").innerHTML = `<table class="power-table">
-      <thead><tr><th scope="col">Shock</th><th scope="col">Shift</th><th scope="col">Max</th><th scope="col">Gap</th></tr></thead>
+    byId("power-table").innerHTML = `<table>
+      <caption>Detection rates for the 50-year shift, standardized maximum and top-two gap.</caption>
+      <thead><tr><th scope="col">Shift magnitude</th><th scope="col">Shift</th><th scope="col">Maximum</th><th scope="col">Gap</th></tr></thead>
       <tbody>${metrics}</tbody></table>`;
     if (study.matched_examples?.length === 2) {
       const [one, two] = study.matched_examples;
-      byId("similar-records").textContent = `Two simulated series had nearly the same standardized maximum (${one.standardized_maximum.toFixed(3)} and ${two.standardized_maximum.toFixed(3)}) and top-two gap (${one.standardized_top_two_gap.toFixed(3)} and ${two.standardized_top_two_gap.toFixed(3)}). The shift ranks gave p = ${tailPct(one.D50_known_shape_p)} and ${tailPct(two.D50_known_shape_p)}. This pair illustrates how the fitted tail can respond differently to similarly sized records.`;
+      byId("similar-records").textContent = `Two simulated series had nearly the same standardized maximum (${one.standardized_maximum.toFixed(3)} and ${two.standardized_maximum.toFixed(3)}) and top-two gap (${one.standardized_top_two_gap.toFixed(3)} and ${two.standardized_top_two_gap.toFixed(3)}). The shift ranks gave p = ${tailPct(one.D50_known_shape_p)} and ${tailPct(two.D50_known_shape_p)}.`;
     }
   }
 
@@ -138,33 +119,30 @@
     const profile = results.stationary_shape_profile;
     if (!profile?.grid_shapes?.length || !profile.relative_log_likelihood) return;
     byId("profile-details").hidden = false;
-    byId("profile-explanation").textContent = `Location and scale are fitted at each listed shape. Log likelihoods are relative to the stationary fit with freely fitted shape ξ = ${profile.MLE_shape.toFixed(3).replace("-", "−")}. This profile is descriptive and leaves every listed shape in the calibration grid.`;
+    byId("profile-explanation").textContent = `Location and scale are fitted at each listed shape. Log likelihoods are relative to the stationary fit with freely fitted shape ξ = ${profile.MLE_shape.toFixed(3).replace("-", "−")}.`;
     const points = profile.grid_shapes.map((shape, index) => {
       const value = profile.relative_log_likelihood[index];
-      const logLikelihood = Number.isFinite(value) ? value.toFixed(2).replace("-", "−") : "Unavailable";
-      return `<div class="shape-point" data-shape="${shape}" data-log-likelihood="${value}"><small>ξ = ${displayShape(shape)}</small><strong>${logLikelihood}</strong></div>`;
+      const shown = Number.isFinite(value) ? value.toFixed(2).replace("-", "−") : "Unavailable";
+      return `<tr data-shape="${shape}" data-log-likelihood="${value}"><th scope="row">${displayShape(shape)}</th><td>${shown}</td></tr>`;
     });
-    byId("profile-table").innerHTML = `<div class="shape-grid" aria-label="Relative log likelihood by GEV shape">${points.join("")}</div>`;
+    byId("profile-table").innerHTML = `<table>
+      <caption>Relative log likelihood by GEV shape.</caption>
+      <thead><tr><th scope="col">Shape ξ</th><th scope="col">Relative log likelihood</th></tr></thead>
+      <tbody>${points.join("")}</tbody></table>`;
   }
 
-  byId("station-line").textContent = `${results.station}, British Columbia · Summer maxima`;
-  byId("chart-subtitle").textContent = `${results.complete_summers} complete summers, ${results.years.join("–")} · Common reference: ${results.reference_year}`;
-  setNumber(byId("record-label"), results.record.value, `${results.record.year} record · ${results.record.value.toFixed(1)}°C`);
-  if (results.bootstrap?.nominal_level != null) {
-    byId("interval-legend").textContent = `${pct(results.bootstrap.nominal_level, 0)} full-fit bootstrap interval`;
-  }
-  const excluded = results.excluded_years.join(", ");
-  byId("data-notes").textContent = `CanHomT station ${results.climate_id}, ${results.station}. Each value is the largest homogenized daily maximum from a complete June–August block. Incomplete blocks: ${excluded}. For tied maxima, the earliest eligible date or year is used.`;
+  const baseline = results.periods.find((entry) => entry.period === 50);
+  const baselineGumbel = baseline.models.find((model) => model.id === "gumbel-lmom");
+  const baselineGEV = baseline.models.find((model) => model.id === "gev-lmom");
+  byId("case-intro").textContent = `The Kamloops series contains ${results.complete_summers} complete summers from ${results.years.join(" to ")}. Including the ${results.record.year} record of ${results.record.value.toFixed(1)} °C moves the fitted 50-year level by ${shift(baselineGumbel.delta)} for Gumbel and ${shift(baselineGEV.delta)} for GEV under the L-moment fits.`;
+  byId("simulation-intro").textContent = `In ${number(matched.attempted)} stationary Gumbel evaluations at the nominal ${nominalAlert} level, the false-alert rate was ${pct(matched.rate, 2)} when each reference series withheld its hottest summer, and ${pct(naive.rate, 2)} when it withheld an arbitrary summer. Use the return-period control to compare the fits in the Kamloops series.`;
+  byId("data-notes").textContent = `CanHomT station ${results.climate_id}, ${results.station}. Each value is the largest homogenized daily maximum from a complete June–August block. Incomplete blocks were excluded for ${results.excluded_years.join(", ")}. For tied maxima, the earliest eligible date or year is used.`;
   renderStudy();
   renderProfile();
 
-  for (const entry of results.periods) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.period = String(entry.period);
-    button.textContent = `${entry.period} years`;
-    button.addEventListener("click", () => render(entry.period));
-    byId("controls").append(button);
-  }
-  render(50);
+  const control = byId("return-period");
+  control.replaceChildren(...results.periods.map((entry) =>
+    new Option(`${entry.period} years`, String(entry.period), entry.period === 50, entry.period === 50)));
+  control.addEventListener("change", () => render(Number(control.value)));
+  render(Number(control.value));
 })();
