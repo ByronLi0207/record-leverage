@@ -17,6 +17,7 @@ sync:
 
 results: sync
 	.venv/bin/python validation/build_case.py
+	.venv/bin/python -m validation.external_check
 	.venv/bin/python -m validation.interval_study
 	.venv/bin/python -m validation.mle_interval_study
 	.venv/bin/python -m validation.stress_scope

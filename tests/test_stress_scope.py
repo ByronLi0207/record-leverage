@@ -5,7 +5,7 @@ import numpy as np
 
 from validation.calibration_scope import ROUNDING_SEED, SEED as CALIBRATION_SEED
 from validation.interval_study import SEED as INTERVAL_SEED
-from validation.stress_scope import REPLICATION_SEED, close_endpoint_gap
+from validation.stress_scope import MATCHED_BUDGET_SEED, REPLICATION_SEED, close_endpoint_gap
 
 
 def test_gap_contraction_is_positive_and_keeps_observations_in_support() -> None:
@@ -31,6 +31,20 @@ def test_archived_stress_separates_true_and_fitted_support() -> None:
             assert alternative["outside_generating_support"]["rejects"] == 0
 
 
+def test_endpoint_comparison_has_a_common_training_budget_and_fresh_trials() -> None:
+    root = Path(__file__).resolve().parents[1]
+    evidence = json.loads((root / "validation/stress_scope.json").read_text())
+    matched = evidence["shock_scope"]["matched_known_shape_budget"]
+    settings = matched["settings"]
+    assert settings["reference_draws"] > settings["evaluation_trials"]
+    training = matched["training_alert_counts"]
+    assert training["D50"] == training["max"] == 2_999
+    assert matched["unperturbed"]["D50"]["attempted"] == settings["evaluation_trials"]
+    for scenario in matched["within_support_alternatives"]:
+        assert scenario["outside_generating_support"]["rejects"] == 0
+        assert scenario["max"]["attempted"] == settings["evaluation_trials"]
+
+
 def test_partial_summer_sensitivity_preserves_primary_sample() -> None:
     root = Path(__file__).resolve().parents[1]
     evidence = json.loads((root / "validation/stress_scope.json").read_text())
@@ -45,7 +59,7 @@ def test_partial_summer_sensitivity_preserves_primary_sample() -> None:
 
 
 def test_independent_validation_experiments_use_distinct_seed_roots() -> None:
-    seeds = (CALIBRATION_SEED, ROUNDING_SEED, INTERVAL_SEED, REPLICATION_SEED)
+    seeds = (CALIBRATION_SEED, ROUNDING_SEED, INTERVAL_SEED, REPLICATION_SEED, MATCHED_BUDGET_SEED)
     assert len(set(seeds)) == len(seeds)
     states = {
         tuple(np.random.SeedSequence(seed, spawn_key=(family, stream)).generate_state(4))

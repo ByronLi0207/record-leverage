@@ -32,6 +32,7 @@ details[open] summary { margin-bottom: 8px; }
   main { padding-top: 20px; }
   .table-scroll :is(th, td) { padding-right: 9px; }
   .table-hint { display: block; }
+  #archive-cli { font-size: 12px; }
   .return-values th[scope="row"] { min-width: 126px; }
   .return-values tr > :first-child { position: sticky; left: 0; background: #fff; }
 }

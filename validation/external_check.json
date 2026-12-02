@@ -1,0 +1,410 @@
+{
+  "first_year": 1961,
+  "last_year": 2023,
+  "reference_runs_per_shape": 8191,
+  "evaluation_runs_per_scenario": 6000,
+  "nominal_level": 0.05,
+  "seed": 202612020704,
+  "stations": [
+    {
+      "station": "Vancouver Sea Island CCG",
+      "climate_id": "1108380",
+      "complete_summers": 61,
+      "excluded_years": [
+        2018,
+        2019
+      ],
+      "observed_record": {
+        "date": "2009-07-30",
+        "degrees_c": 34.4
+      },
+      "historical_diagnostic": {
+        "n": 61,
+        "record_index": 48,
+        "record_value": 34.4,
+        "periods": [
+          {
+            "period": 50.0,
+            "models": [
+              {
+                "id": "gumbel-lmom",
+                "label": "Gumbel · L-moments",
+                "status": "ok",
+                "reason": null,
+                "before": 33.66165507894782,
+                "after": 33.26662257479883,
+                "delta": 0.39503250414898144,
+                "parameters_before": {
+                  "location": 27.890538194978618,
+                  "scale": 1.479038342192232,
+                  "shape": 0.0,
+                  "slope": 0.0
+                },
+                "parameters_after": {
+                  "location": 27.848493566322674,
+                  "scale": 1.3885735998070272,
+                  "shape": 0.0,
+                  "slope": 0.0
+                },
+                "endpoint_before": null,
+                "endpoint_after": null,
+                "support_ok": true,
+                "withheld_support_ok": true
+              },
+              {
+                "id": "gev-lmom",
+                "label": "GEV · L-moments",
+                "status": "ok",
+                "reason": null,
+                "before": 32.93598441981998,
+                "after": 32.296531644528905,
+                "delta": 0.6394527752910802,
+                "parameters_before": {
+                  "location": 27.998028069569592,
+                  "scale": 1.6672128117434342,
+                  "shape": -0.1484471881708158,
+                  "slope": 0.0
+                },
+                "parameters_after": {
+                  "location": 28.002386999694313,
+                  "scale": 1.6395938175699578,
+                  "shape": -0.21998451226786653,
+                  "slope": 0.0
+                },
+                "endpoint_before": 39.2290445158023,
+                "endpoint_after": 35.455610868352345,
+                "support_ok": true,
+                "withheld_support_ok": true
+              }
+            ],
+            "calibration": {
+              "grid_shapes": [
+                -0.45,
+                -0.3,
+                -0.15,
+                0.0,
+                0.15,
+                0.3,
+                0.45
+              ],
+              "gev_grid_p": [
+                0.0001220703125,
+                0.001953125,
+                0.1708984375,
+                0.61669921875,
+                0.873046875,
+                0.9664306640625,
+                0.990966796875
+              ],
+              "gev_grid_max_p": 0.990966796875,
+              "gumbel_p": 0.536865234375,
+              "reference_draws": 8191,
+              "resolution": 0.0001220703125,
+              "gev_invalid_reference_fits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "gumbel_invalid_reference_fits": 0,
+              "statistic_gev": 0.38354598212473734,
+              "statistic_gumbel": 0.26708739921066815,
+              "gev_bonferroni_p": 0.990966796875
+            }
+          }
+        ],
+        "reference_seed": 3678264428001811,
+        "reference_sampling": "fixed_seed"
+      },
+      "stationary_mle_generating_shape": -0.16126629082853433,
+      "simulation": {
+        "perturbed_block_zero_based": 30,
+        "upper_endpoint": 6.200923918212055,
+        "scenarios": {
+          "unperturbed": {
+            "known_shape": {
+              "attempted": 6000,
+              "rejects": 324,
+              "rate": 0.054,
+              "mcse": 0.002917875939789079,
+              "wilson_lower": 0.04856114635707357,
+              "wilson_upper": 0.06000958511402895
+            },
+            "default_grid": {
+              "attempted": 6000,
+              "rejects": 0,
+              "rate": 0.0,
+              "mcse": 0.0,
+              "wilson_lower": 0.0,
+              "wilson_upper": 0.0006398334877831174
+            },
+            "above_generating_endpoint": {
+              "attempted": 6000,
+              "rejects": 0,
+              "rate": 0.0,
+              "mcse": 0.0,
+              "wilson_lower": 0.0,
+              "wilson_upper": 0.0006398334877831174
+            }
+          },
+          "add_four_scale_units": {
+            "known_shape": {
+              "attempted": 6000,
+              "rejects": 2879,
+              "rate": 0.47983333333333333,
+              "mcse": 0.006449719703929719,
+              "wilson_lower": 0.4672090565089081,
+              "wilson_upper": 0.4924834167750991
+            },
+            "default_grid": {
+              "attempted": 6000,
+              "rejects": 0,
+              "rate": 0.0,
+              "mcse": 0.0,
+              "wilson_lower": 0.0,
+              "wilson_upper": 0.0006398334877831174
+            },
+            "above_generating_endpoint": {
+              "attempted": 6000,
+              "rejects": 363,
+              "rate": 0.0605,
+              "mcse": 0.003077871288190373,
+              "wilson_lower": 0.05474406736598435,
+              "wilson_upper": 0.066818346269777
+            }
+          },
+          "close_three_quarters_of_gap": {
+            "known_shape": {
+              "attempted": 6000,
+              "rejects": 4349,
+              "rate": 0.7248333333333333,
+              "mcse": 0.005765558258923158,
+              "wilson_lower": 0.7133918907091747,
+              "wilson_upper": 0.7359870641658188
+            },
+            "default_grid": {
+              "attempted": 6000,
+              "rejects": 0,
+              "rate": 0.0,
+              "mcse": 0.0,
+              "wilson_lower": 0.0,
+              "wilson_upper": 0.0006398334877831174
+            },
+            "above_generating_endpoint": {
+              "attempted": 6000,
+              "rejects": 0,
+              "rate": 0.0,
+              "mcse": 0.0,
+              "wilson_lower": 0.0,
+              "wilson_upper": 0.0006398334877831174
+            }
+          }
+        }
+      }
+    },
+    {
+      "station": "Prince George Airport Auto",
+      "climate_id": "1096453",
+      "complete_summers": 59,
+      "excluded_years": [
+        2017,
+        2020,
+        2022,
+        2023
+      ],
+      "observed_record": {
+        "date": "2021-06-28",
+        "degrees_c": 38.4
+      },
+      "historical_diagnostic": {
+        "n": 59,
+        "record_index": 58,
+        "record_value": 38.4,
+        "periods": [
+          {
+            "period": 50.0,
+            "models": [
+              {
+                "id": "gumbel-lmom",
+                "label": "Gumbel · L-moments",
+                "status": "ok",
+                "reason": null,
+                "before": 37.41075699563771,
+                "after": 36.88729398612707,
+                "delta": 0.5234630095106443,
+                "parameters_before": {
+                  "location": 30.10581745329759,
+                  "scale": 1.8721308002839068,
+                  "shape": 0.0,
+                  "slope": 0.0
+                },
+                "parameters_after": {
+                  "location": 30.050733242054864,
+                  "scale": 1.7520933421564389,
+                  "shape": 0.0,
+                  "slope": 0.0
+                },
+                "endpoint_before": null,
+                "endpoint_after": null,
+                "support_ok": true,
+                "withheld_support_ok": true
+              },
+              {
+                "id": "gev-lmom",
+                "label": "GEV · L-moments",
+                "status": "ok",
+                "reason": null,
+                "before": 35.527731870103324,
+                "after": 34.707009972504636,
+                "delta": 0.8207218975986852,
+                "parameters_before": {
+                  "location": 30.44005481903696,
+                  "scale": 2.3555077528630894,
+                  "shape": -0.34023946740129407,
+                  "slope": 0.0
+                },
+                "parameters_after": {
+                  "location": 30.477946190502983,
+                  "scale": 2.303571405199663,
+                  "shape": -0.4509465225241547,
+                  "slope": 0.0
+                },
+                "endpoint_before": 37.3631427572299,
+                "endpoint_after": 35.58624903826754,
+                "support_ok": false,
+                "withheld_support_ok": false
+              }
+            ],
+            "calibration": {
+              "grid_shapes": [
+                -0.45,
+                -0.3,
+                -0.15,
+                0.0,
+                0.15,
+                0.3,
+                0.45
+              ],
+              "gev_grid_p": [
+                0.0001220703125,
+                0.0054931640625,
+                0.250244140625,
+                0.6905517578125,
+                0.90673828125,
+                0.9771728515625,
+                0.994384765625
+              ],
+              "gev_grid_max_p": 0.994384765625,
+              "gumbel_p": 0.4952392578125,
+              "reference_draws": 8191,
+              "resolution": 0.0001220703125,
+              "gev_invalid_reference_fits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "gumbel_invalid_reference_fits": 0,
+              "statistic_gev": 0.34842674434041165,
+              "statistic_gumbel": 0.2796081392556875,
+              "gev_bonferroni_p": 0.994384765625
+            }
+          }
+        ],
+        "reference_seed": 1765075044793623,
+        "reference_sampling": "fixed_seed"
+      },
+      "stationary_mle_generating_shape": -0.2294203280364861,
+      "simulation": {
+        "perturbed_block_zero_based": 29,
+        "upper_endpoint": 4.358811656136085,
+        "scenarios": {
+          "unperturbed": {
+            "known_shape": {
+              "attempted": 6000,
+              "rejects": 271,
+              "rate": 0.04516666666666667,
+              "mcse": 0.0026810022655992197,
+              "wilson_lower": 0.04019664263598501,
+              "wilson_upper": 0.050718725893401685
+            },
+            "default_grid": {
+              "attempted": 6000,
+              "rejects": 0,
+              "rate": 0.0,
+              "mcse": 0.0,
+              "wilson_lower": 0.0,
+              "wilson_upper": 0.0006398334877831174
+            },
+            "above_generating_endpoint": {
+              "attempted": 6000,
+              "rejects": 0,
+              "rate": 0.0,
+              "mcse": 0.0,
+              "wilson_lower": 0.0,
+              "wilson_upper": 0.0006398334877831174
+            }
+          },
+          "add_four_scale_units": {
+            "known_shape": {
+              "attempted": 6000,
+              "rejects": 4282,
+              "rate": 0.7136666666666667,
+              "mcse": 0.005835902608788058,
+              "wilson_lower": 0.7020946392606964,
+              "wilson_upper": 0.7249652718955242
+            },
+            "default_grid": {
+              "attempted": 6000,
+              "rejects": 0,
+              "rate": 0.0,
+              "mcse": 0.0,
+              "wilson_lower": 0.0,
+              "wilson_upper": 0.0006398334877831174
+            },
+            "above_generating_endpoint": {
+              "attempted": 6000,
+              "rejects": 2920,
+              "rate": 0.4866666666666667,
+              "mcse": 0.006452676734273695,
+              "wilson_lower": 0.4740322275374429,
+              "wilson_upper": 0.4993181680222313
+            }
+          },
+          "close_three_quarters_of_gap": {
+            "known_shape": {
+              "attempted": 6000,
+              "rejects": 1292,
+              "rate": 0.21533333333333332,
+              "mcse": 0.005306676437735281,
+              "wilson_lower": 0.2051163106677629,
+              "wilson_upper": 0.22591463453128155
+            },
+            "default_grid": {
+              "attempted": 6000,
+              "rejects": 0,
+              "rate": 0.0,
+              "mcse": 0.0,
+              "wilson_lower": 0.0,
+              "wilson_upper": 0.0006398334877831174
+            },
+            "above_generating_endpoint": {
+              "attempted": 6000,
+              "rejects": 0,
+              "rate": 0.0,
+              "mcse": 0.0,
+              "wilson_lower": 0.0,
+              "wilson_upper": 0.0006398334877831174
+            }
+          }
+        }
+      }
+    }
+  ]
+}

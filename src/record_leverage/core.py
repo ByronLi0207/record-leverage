@@ -6,6 +6,7 @@ sign convention from scipy.stats.genextreme's shape argument.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 import math
 
 import numpy as np
@@ -21,6 +22,7 @@ _EULER = float(np.euler_gamma)
 _MLE_BOUNDS = (-0.5, 0.5)
 _MLE_LOG_SCALE_BOUNDS = (-12.0, 8.0)
 _MLE_SUPPORT_MARGIN = 1e-8
+_SUPPORT_ROUNDOFF = 8 * np.finfo(float).eps
 
 
 def _period_reduced_variate(periods: ArrayLike) -> FloatArray:
@@ -93,11 +95,20 @@ class Fit:
         """Check the strict support condition for a finite observation."""
         if not (math.isfinite(value) and math.isfinite(time)):
             return False
-        if self.shape < 0:
-            return value < self.upper_endpoint(time)
-        if self.shape > 0:
-            return value > self.location + self.slope * time - self.scale / self.shape
-        return True
+        if self.shape == 0:
+            return True
+        residual = float(value) - self.location - self.slope * float(time)
+        product = self.shape * (residual / self.scale)
+        if math.isfinite(product) and abs(1 + product) > _SUPPORT_ROUNDOFF:
+            return product > -1
+        return _exact_support_factor(self, value, time) > 0
+
+
+def _exact_support_factor(fit: Fit, value: float, time: float) -> Fraction:
+    """Resolve an ambiguous support sign from the encoded floating-point inputs."""
+    residual = Fraction(float(value)) - Fraction(float(fit.location))
+    residual -= Fraction(float(fit.slope)) * Fraction(float(time))
+    return 1 + Fraction(float(fit.shape)) * residual / Fraction(float(fit.scale))
 
 
 def _minimum_sample_size(model: str) -> int:
@@ -274,21 +285,29 @@ def gev_log_likelihood(
     values = np.asarray(values, dtype=float)
     if values.ndim != 1 or np.any(~np.isfinite(values)):
         raise ValueError("Values must be a finite vector.")
-    locations = fit.location
     if times is not None:
         times = np.asarray(times, dtype=float)
         if times.shape != values.shape or np.any(~np.isfinite(times)):
             raise ValueError("Provide finite times matching the values.")
-        locations = fit.location + fit.slope * times
     shape = fit.shape
     with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
-        standard = (values - locations) / fit.scale
+        residuals = values - fit.location
+        if times is not None:
+            residuals = residuals - fit.slope * times
+        standard = residuals / fit.scale
         if shape != 0.0:
-            endpoint = locations - fit.scale / shape
-            outside = values >= endpoint if shape < 0 else values <= endpoint
-            if np.any(outside):
+            product = shape * standard
+            ambiguous = (np.abs(1 + product) <= _SUPPORT_ROUNDOFF) | ~np.isfinite(product)
+            if np.any((product <= -1) & ~ambiguous):
                 return -math.inf
-            standard = np.log1p(shape * standard) / shape
+            log_support = np.log1p(product)
+            for i in np.flatnonzero(ambiguous):
+                factor = _exact_support_factor(fit, values[i], 0.0 if times is None else times[i])
+                if factor <= 0:
+                    return -math.inf
+                log_support[i] = (math.log1p(float(factor - 1)) if 0.5 < factor < 2
+                                  else math.log(factor.numerator) - math.log(factor.denominator))
+            standard = log_support / shape
         log_densities = -math.log(fit.scale) - (1 + shape) * standard - np.exp(-standard)
     if np.any(~np.isfinite(log_densities)):
         return -math.inf
@@ -397,8 +416,9 @@ def fit_mle(
     The optional time covariate is centered and scaled internally. The fit
     reports location at the caller's time zero and slope in the caller's units.
     Supplying shape fixes it within the same bounds for likelihood profiling.
-    A supplied feasible warm start is tried first for repeated fits.
-    Cold fits compare deterministic starts at zero and both shape signs.
+    A supplied feasible warm start competes with the deterministic starts.
+    Shape-free trend fits also try a start at the positive shape boundary.
+    The largest observed log likelihood wins among converged candidates.
     A perfectly linear trend and scale collapse along a lower supporting line
     at positive shape raise ValueError. So does a fit at the numerical scale floor.
     """
@@ -493,10 +513,11 @@ def fit_mle(
             fitted = Fit(fitted_location, span * math.exp(log_scale), float(fitted_shape), fitted_slope)
         except ValueError:
             return None
-        if not math.isfinite(gev_log_likelihood(fitted, values, times)):
+        log_likelihood = gev_log_likelihood(fitted, values, times)
+        if not math.isfinite(log_likelihood):
             return None
         at_scale_floor = log_scale <= log_scale_min + 1e-8
-        return float(result.fun), fitted, at_scale_floor
+        return log_likelihood, fitted, at_scale_floor
 
     successes = []
     if warm_start is not None:
@@ -518,12 +539,11 @@ def fit_mle(
         ):
             candidate = optimize(np.asarray(warm, dtype=float))
             if candidate is not None:
-                _, fit, at_scale_floor = candidate
-                if not at_scale_floor:
-                    return fit
                 successes.append(candidate)
 
     initial_shapes = (0.0, -0.20, 0.20) if shape is None else (shape,)
+    if shape is None and times is not None:
+        initial_shapes += (_MLE_BOUNDS[1],)
     for initial_shape in initial_shapes:
         extent = float(np.max(-initial_shape * (residual - start_fit.location)))
         scale = max(start_fit.scale, 1.05 * extent, math.exp(log_scale_min))
@@ -535,7 +555,7 @@ def fit_mle(
             successes.append(fitted)
     if not successes:
         raise ValueError("Support-constrained GEV optimization failed to converge.")
-    _, best, at_scale_floor = min(successes, key=lambda candidate: candidate[0])
+    _, best, at_scale_floor = max(successes, key=lambda candidate: candidate[0])
     if at_scale_floor:
         raise ValueError("GEV likelihood fit reached the numerical scale floor.")
     return best

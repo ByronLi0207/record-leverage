@@ -58,7 +58,7 @@ def render_period(case: dict, period: dict, *, variant: str) -> dict:
     ax.annotate(f"{record['year']} record · {x:g}°C", (x, header_y),
                 xytext=(-4, 0), textcoords="offset points", ha="right", va="center",
                 color=COLORS["dek"], family=SANS, fontsize=font_size - 1)
-    ax.text(delta_x, header_y, "Shift", transform=ax.get_yaxis_transform(),
+    ax.text(delta_x, header_y, "Record shift", transform=ax.get_yaxis_transform(),
             ha="right", va="center", family=SANS, color=COLORS["dek"], fontsize=font_size - 1)
 
     plotted = []
@@ -116,8 +116,9 @@ def render_period(case: dict, period: dict, *, variant: str) -> dict:
     suffix = "-narrow" if narrow else ""
     src = "record-leverage.png" if standalone else f"record-leverage-{years}{suffix}.png"
     if standalone:
+        nominal = case["bootstrap"]["nominal_level"]
         finish(fig,
-               note="Open dot: record withheld. Blue dot: all summers. Grey bar: 95% full-fit bootstrap interval.",
+               note=f"Open dot: record withheld. Blue dot: all summers. Gray bar: nominal {nominal:.0%} percentile interval.",
                source=source, credit=CREDIT, path=DOCS / src)
     else:
         fig.savefig(DOCS / src, dpi=fig.dpi, facecolor="white")
@@ -138,8 +139,8 @@ def render_cover(study: dict) -> dict:
     pos = ax.get_position()
     ax.set_position([0.31, pos.y0, 0.56, pos.height])
 
-    centers = [0.54, 0.08]
-    bars = ax.barh(centers, [matched, arbitrary], height=0.34,
+    centers = [0.46, 0.10]
+    bars = ax.barh(centers, [matched, arbitrary], height=0.31,
                    color=[COLORS["neutral"], COLORS["main"]])
     for bar in bars:
         x = bar.get_width()
@@ -147,21 +148,21 @@ def render_cover(study: dict) -> dict:
         offset = 0.060 if x <= nominal else 0.018
         ax.text(max(x, nominal) + offset, y, f"{x:.2%}", ha="left", va="center",
                 family=SANS, color=COLORS["ink"], fontsize=13.4)
-    ax.axvline(nominal, color=COLORS["ink"], linewidth=1)
-    ax.text(nominal + 0.015, 1.15, f"Nominal level, {nominal:.0%}",
-            family=SANS, color=COLORS["ink"], fontsize=9.8, va="center")
+    ax.vlines(nominal, -0.085, 0.67, color=COLORS["ink"], linewidth=1)
+    ax.text(nominal, 0.705, f"{nominal:.0%} nominal", ha="center", va="bottom",
+            family=SANS, color=COLORS["ink"], fontsize=11)
     ax.set_yticks(centers, labels=["Hottest summer in reference", "Arbitrary summer in reference"])
     ax.tick_params(axis="y", labelsize=11.5, colors=COLORS["ink"], pad=8)
     for label in ax.get_yticklabels():
         label.set_family(SANS)
     ax.set_xlim(0, 1.12)
-    ax.set_ylim(-0.53, 1.49)
+    ax.set_ylim(-0.32, 0.94)
     ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
     ax.xaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
     output = {"src": "cover.png", "matched": float(bars[0].get_width()),
               "arbitrary": float(bars[1].get_width())}
     finish(fig, note="",
-           source="validation/study_summary.json · Gumbel calibration experiment",
+           source="validation/study_summary.json",
            credit=CREDIT, path=DOCS / output["src"])
     return output
 

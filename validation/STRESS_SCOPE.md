@@ -19,6 +19,18 @@ An endpoint-preserving alternative changes the same block from its value $x$ to 
 
 In the original additive case, **1,572 of 5,263** known-shape D50 alerts (29.9%) coincided with a fitted-support conflict. For the three-quarter endpoint contraction, the known-shape D50 minus maximum alert rate was −0.60 percentage points (paired MCSE 0.25 points) in the replay and −1.20 points (paired MCSE 0.13 points) with the independent bank. The unperturbed rates show each statistic's conditional false-alert rate. These comparisons use a common nominal level and retain the conditional differences in actual null rates. The machine-readable output includes the top-two gap, all fitted-support subdivisions, paired differences, and per-rate Wilson intervals. The largest per-rate 95% Wilson upper bounds for the zero counts are 0.064% in the replay and 0.016% in the independent experiment. This study concerns a fixed block, a specified short-tailed generator, and two endpoint-preserving alternatives. [Full simulation output](stress_scope.json)
 
+### Known-shape comparison at a common training budget
+
+A separate run uses 59,999 reference series and 24,000 independent evaluation series at the same generating shape. Each statistic targets a 5% upper tail and has exactly 2,999 strict exceedances in the training bank. The unperturbed and perturbed evaluation rows use the same trials. The two evaluation null rates are empirical estimates for this reference bank. [Thresholds, paired differences and Monte Carlo errors](stress_scope.json)
+
+| Evaluation perturbation | D50 alerts | Standardized maximum alerts |
+| --- | ---: | ---: |
+| None | 1,214 / 24,000 (5.06%) | 1,174 / 24,000 (4.89%) |
+| Close half the gap | 995 / 24,000 (4.15%) | 1,059 / 24,000 (4.41%) |
+| Close three quarters of the gap | 1,941 / 24,000 (8.09%) | 2,009 / 24,000 (8.37%) |
+
+At the three-quarter contraction, the gain over each rule's own unperturbed rate is 0.45 percentage points smaller for D50 (paired MCSE 0.14 points). This comparison uses the known short-tailed generating shape. Its paired uncertainty conditions on the training bank. [Machine-readable results](stress_scope.json)
+
 ## Incomplete summer peaks at the station-source change
 
 The archived Kamloops case uses complete summers. Its 2013 source-step model uses eight complete summers at or after the switch. Seven remain after withholding the 2021 record. The sensitivity analysis keeps those data and adds the largest available-day observation from each of the three incomplete summers. Each additional peak is a lower bound on its true summer maximum. The model treats these three available-day values as exact in this scenario, so the change measures sensitivity to that treatment. [Source data and flags](../data/README.md) · [Season coverage audit](kamloops-summer-maxima.csv)

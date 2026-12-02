@@ -83,12 +83,13 @@
     image.alt = `Estimated ${period}-year summer heat levels for four Kamloops model fits with the record included and withheld.`;
     byId("return-narrow").srcset = `record-leverage-${period}-narrow.png`;
     image.src = `record-leverage-${period}.png`;
-    const supported = entry.models.filter((model) => model.support_ok).map((model) => model.delta);
-    byId("status-text").textContent = `Across the fits that support the record, including it raises the estimated ${period}-year level by ${level(Math.min(...supported))} to ${level(Math.max(...supported))} °C.`;
+    const insight = gev.support_ok ? "all four fits contain the recorded maximum in their support."
+      : `the GEV L-moment fit ends at ${gev.endpoint_before.toFixed(2)} °C, below the ${results.record.value.toFixed(1)} °C record.`;
+    byId("status-text").textContent = `In the ${period}-year comparison, ${insight}`;
     const warning = byId("fit-warning");
     warning.hidden = gev.support_ok;
     warning.textContent = gev.support_ok ? ""
-      : `* The ${results.record.value.toFixed(1)} °C record exceeds the GEV L-moment upper endpoint of ${gev.endpoint_before.toFixed(2)} °C. Its intervals are withheld.`;
+      : "* Intervals are withheld for the GEV L-moment fit because the record is outside its support.";
     byId("model-caption").textContent = `Table 1. Estimated ${period}-year levels in °C at the ${results.reference_year} reference year. The level intervals and shift ranges are nominally ${nominalBootstrap}.`;
     byId("return-rows").innerHTML = entry.models.map(modelRow).join("");
     const sourceStep = results.source_step_sensitivity;
@@ -158,6 +159,17 @@
 
   byId("case-intro").textContent = `Kamloops recorded ${results.record.value.toFixed(1)} °C in ${results.record.year}, the hottest of ${results.complete_summers} complete summers from ${results.years.join(" to ")}.`;
   byId("plot-year").textContent = results.reference_year;
+  byId("plot-coverage").textContent = nominalBootstrap;
+  const archivedPeriods = results.periods.map(({ period }) => period);
+  byId("scan-periods").textContent = new Intl.ListFormat("en-US").format(archivedPeriods.map(String));
+  const flags = archivedPeriods.map((period) => `--period ${period}`).join(" ");
+  byId("archive-cli").textContent = [
+    "uv sync --locked",
+    "uv run --locked record-leverage \\",
+    "  validation/kamloops-summer-maxima.csv \\",
+    "  " + flags + " \\",
+    `  --seed ${results.reference_seed}`,
+  ].join("\n");
   byId("data-notes").textContent = `CanHomT station ${results.climate_id}, ${results.station}. Each value is the largest homogenized daily maximum from a complete June–August block. Incomplete blocks were excluded for ${results.excluded_years.join(", ")}. For tied maxima, the earliest eligible date or year is used.`;
   renderStudy();
   renderProfile();

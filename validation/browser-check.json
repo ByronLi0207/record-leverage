@@ -6,6 +6,7 @@
     "Model values, support warnings, paired shift ranges, rounded intervals, and plotted marker positions",
     "Station-source sensitivity at each selected period",
     "Shape-grid ranks and controlling shape, default-grid shock counts and fitted support conflicts",
+    "Archive replay flags match the period scan and fixed seed, and caption identifies nominal coverage",
     "Lead result precedes the figure, with chart and prose aligned",
     "Study headline rates",
     "README chart data and local page anchors",

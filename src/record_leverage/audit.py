@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from ._rounded_gumbel import RoundedGumbelRanks
 from .core import Fit, fit_lmom, gev_ppf, rank_p, score_samples
 
 PERIODS = (20, 50, 100)
@@ -212,6 +213,7 @@ def analyze(
     rank illustrates a selection error and is excluded from calibration.
     A measurement rule assumes prespecified known latent location and scale.
     Observations and simulated series are scored in the same nearest bins.
+    Rounded Gumbel ranks use integer cross-products to count tied scores.
     """
     x = np.asarray(values, dtype=float)
     periods = tuple(float(period) for period in periods)
@@ -257,8 +259,11 @@ def analyze(
     # Bound memory in the sample dimension for user-supplied inputs.
     columns = len(periods) + 2
     gev_reference = np.empty((len(shape_grid), draws, columns)) if gev_available else None
-    gumbel_reference = np.empty((draws, columns)) if gumbel_available else None
-    mismatched_reference = np.empty((draws, columns)) if gumbel_available and include_mismatched else None
+    continuous_gumbel = gumbel_available and measurement is None
+    gumbel_reference = np.empty((draws, columns)) if continuous_gumbel else None
+    mismatched_reference = np.empty((draws, columns)) if continuous_gumbel and include_mismatched else None
+    rounded = (RoundedGumbelRanks(measured, periods, mismatched=include_mismatched)
+               if gumbel_available and measurement is not None else None)
     rng = np.random.default_rng(seed)
     batch_size = max(1, min(draws, 1_000_000 // x.size))
     for start in range(0, draws, batch_size):
@@ -268,6 +273,8 @@ def analyze(
         base_gumbel = gev_ppf(uniforms, 0.0)
         if measurement is not None:
             base_gumbel = measurement._simulated_bins(base_gumbel)
+        if rounded is not None:
+            rounded.add(base_gumbel)
         if gumbel_reference is not None:
             gumbel_reference[start:stop] = score_samples(base_gumbel, periods, "gumbel")
         if mismatched_reference is not None:
@@ -292,9 +299,15 @@ def analyze(
         if gev_reference is not None and gev_score is not None:
             grid_p = [float(rank_p(ref[:, j], gev_score)) for ref in gev_reference]
             grid_max_p = max(grid_p)
-        gumbel_p = None
-        if gumbel_reference is not None and gumbel_score is not None:
-            gumbel_p = float(rank_p(gumbel_reference[:, j], gumbel_score))
+        gumbel_p = gumbel_invalid = None
+        if rounded is not None:
+            gumbel_invalid = rounded.matched_invalid
+            if gumbel_score is not None:
+                gumbel_p = (1 + gumbel_invalid + rounded.matched_upper[j]) / (draws + 1)
+        elif gumbel_reference is not None:
+            gumbel_invalid = int(np.count_nonzero(~np.isfinite(gumbel_reference[:, j])))
+            if gumbel_score is not None:
+                gumbel_p = float(rank_p(gumbel_reference[:, j], gumbel_score))
         row = {
             "period": period,
             "models": [gumbel[j], gev[j]],
@@ -310,18 +323,18 @@ def analyze(
                         int(np.count_nonzero(~np.isfinite(ref[:, j]))) for ref in gev_reference
                     ]
                 ),
-                "gumbel_invalid_reference_fits": (
-                    None if gumbel_reference is None
-                    else int(np.count_nonzero(~np.isfinite(gumbel_reference[:, j])))
-                ),
+                "gumbel_invalid_reference_fits": gumbel_invalid,
                 "statistic_gev": gev_score,
                 "statistic_gumbel": gumbel_score,
             },
         }
         if include_mismatched:
             rank = None
-            if mismatched_reference is not None and gumbel_score is not None:
-                rank = float(rank_p(mismatched_reference[:, j], gumbel_score))
+            if gumbel_score is not None:
+                if rounded is not None and rounded.mismatched_upper is not None:
+                    rank = (1 + rounded.mismatched_invalid + rounded.mismatched_upper[j]) / (draws + 1)
+                elif mismatched_reference is not None:
+                    rank = float(rank_p(mismatched_reference[:, j], gumbel_score))
             row["demonstration"] = {"gumbel_mismatched_rank": rank, "valid_for_alerts": False}
         rows.append(row)
     valid_p = [

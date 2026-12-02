@@ -124,3 +124,20 @@ def test_cli_requires_a_complete_rounding_model(tmp_path: Path, capsys) -> None:
     assert result["reference_measurement"] == {
         "kind": "nearest", "quantum": 0.1, "location": 0.4, "scale": 0.3, "origin": 0.05,
     }
+
+
+@pytest.mark.parametrize(("content", "line"), [
+    ("year,peak\n2018,45.1\n2019,45.9\n2020,46.4\n2021,47,3\n2022,47.1\n", 5),
+    ("peak\n2\n3\n4\n6,8\n6,9\n", 5),
+    ("peak,complete_summer\n4,FALSE,extra\n1,TRUE\n2,TRUE\n3,TRUE\n5,TRUE\n", 2),
+])
+def test_extra_fields_fail_instead_of_truncating_the_record(tmp_path: Path, capsys, content: str, line: int) -> None:
+    from record_leverage.cli import main
+
+    sample = tmp_path / "maxima.csv"
+    sample.write_text(content)
+    args = [str(sample), "--column", "peak", "--period", "50", "--draws", "19", "--seed", "2"]
+    assert main(args) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert f"extra CSV fields on line {line}" in output.err

@@ -41,6 +41,8 @@ from validation.study import (
 
 REPLICATION_SEED = 202612020503
 REPLICATION_TRIALS = 24_000
+MATCHED_BUDGET_SEED = 202612020604
+MATCHED_BUDGET_REFERENCE_RUNS = 59_999
 ADDITIVE_SHOCK = 4.0
 GAP_FRACTIONS = (0.50, 0.75)
 
@@ -115,6 +117,51 @@ def shock_scope(refs: dict[float, FloatArray], baseline: FloatArray) -> Row:
     }
 
 
+def matched_known_shape_budget() -> Row:
+    """Target the same upper-tail false-alert budget with a larger independent bank."""
+    train_seed, test_seed = np.random.SeedSequence(MATCHED_BUDGET_SEED).spawn(2)
+    training = draw_gev(np.random.default_rng(train_seed), STRESS_SHAPE, MATCHED_BUDGET_REFERENCE_RUNS, BLOCKS)
+    scores = score_samples(training, PERIOD)[:, :2]
+    cutoffs = rank_cutoff(scores)
+    training_counts = above_cutoff(scores, cutoffs).sum(axis=0)
+    baseline = draw_gev(np.random.default_rng(test_seed), STRESS_SHAPE, REPLICATION_TRIALS, BLOCKS)
+    endpoint = -1.0 / STRESS_SHAPE
+    block = BLOCKS // 2
+
+    def assess(sample: FloatArray) -> tuple[Row, np.ndarray]:
+        alerts = above_cutoff(score_samples(sample, PERIOD)[:, :2], cutoffs)
+        return {
+            "D50": summarize_indicators(alerts[:, 0]),
+            "max": summarize_indicators(alerts[:, 1]),
+            "D50_minus_maximum": paired_difference(alerts[:, 0], alerts[:, 1]),
+            "outside_generating_support": summarize_indicators(np.any(sample >= endpoint, axis=1)),
+        }, alerts
+
+    null, null_alerts = assess(baseline)
+    alternatives = []
+    for fraction in GAP_FRACTIONS:
+        shifted = baseline.copy()
+        shifted[:, block] = close_endpoint_gap(baseline[:, block], endpoint, fraction)
+        alternative, shock_alerts = assess(shifted)
+        excess = (shock_alerts.astype(float) - null_alerts).dot([1, -1])
+        alternatives.append({
+            "gap_fraction_closed": fraction,
+            **alternative,
+            "D50_minus_maximum_change_from_null": {
+                "difference": float(np.mean(excess)),
+                "mcse": float(np.std(excess, ddof=1) / np.sqrt(len(excess))),
+            },
+        })
+    return {
+        "settings": {"seed": MATCHED_BUDGET_SEED, "reference_draws": MATCHED_BUDGET_REFERENCE_RUNS,
+                     "evaluation_trials": REPLICATION_TRIALS, "target_level": ALPHA},
+        "thresholds": dict(zip(("D50", "max"), cutoffs.tolist())),
+        "training_alert_counts": dict(zip(("D50", "max"), training_counts.tolist())),
+        "unperturbed": null,
+        "within_support_alternatives": alternatives,
+    }
+
+
 def station_step_scope() -> Row:
     """Repeat the source-step fit treating available-day maxima as a sensitivity case."""
     raw = verify_station_member(REPO / "data/kamloops-tmax.txt.gz", REPO / "data/provenance.json")
@@ -167,6 +214,7 @@ def main() -> None:
             },
             "original_reference_replay": shock_scope(*original_trials()),
             "independent_reference_replication": shock_scope(*independent_trials()),
+            "matched_known_shape_budget": matched_known_shape_budget(),
         },
         "station_step_scope": station_step_scope(),
     })

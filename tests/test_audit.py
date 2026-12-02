@@ -124,6 +124,9 @@ def test_large_seed_survives_binary64_json_and_replays() -> None:
 
 
 def test_known_measurement_rounds_references_and_uses_observed_bin_scores() -> None:
+    from fractions import Fraction
+    from itertools import combinations
+
     from record_leverage import RoundedReference, gev_ppf, rank_p, score_samples
 
     measurement = RoundedReference(0.2, 0.72, 0.6, 0.1)
@@ -136,11 +139,22 @@ def test_known_measurement_rounds_references_and_uses_observed_bin_scores() -> N
     row = report["periods"][0]
     draws = gev_ppf(np.random.default_rng(123).random((199, len(values))), 0.0)
     reference = np.rint((0.72 - 0.1) / 0.2 + (0.6 / 0.2) * draws)
+
+    def record_order(values):
+        ordered = sorted(map(int, values))
+        if ordered[0] == ordered[-2]:
+            return None
+        gaps = sum(b - a for a, b in combinations(ordered, 2))
+        return Fraction(len(ordered) * ordered[-1] - sum(ordered), gaps)
+
+    observed_order = record_order(bins)
+    assert observed_order is not None
+    expected_tail = sum(value is None or value >= observed_order for value in map(record_order, reference))
+    assert row["calibration"]["gumbel_p"] == (expected_tail + 1) / (len(reference) + 1)
+    gev_observed = score_samples(bins[None, :], [50], "gev")[0, 0]
+    assert row["calibration"]["gev_grid_max_p"] == rank_p(score_samples(reference, [50], "gev")[:, 0], gev_observed)
     for name, result in zip(("gumbel", "gev"), row["models"]):
         score = score_samples(bins[None, :], [50], name)[0, 0]
-        refs = score_samples(reference, [50], name)[:, 0]
-        p = row["calibration"]["gumbel_p" if name == "gumbel" else "gev_grid_max_p"]
-        assert p == rank_p(refs, score)
         assert row["calibration"][f"statistic_{name}"] == score
         assert result["delta"] == pytest.approx(score * result["parameters_before"]["scale"])
     continuous = analyze(values, [50], [0], draws=199, seed=123)
@@ -155,6 +169,69 @@ def test_known_measurement_requires_an_observation_on_the_declared_grid() -> Non
         RoundedReference(0.0, 1.0, 1.0)
     with pytest.raises(ValueError, match="declared rounding grid"):
         analyze([0, 1, 2, 3.2, 5], [50], draws=19, seed=1, measurement=RoundedReference(1.0, 0.0, 1.0))
+
+
+@pytest.mark.parametrize("values,quantum,location,scale,seed,draws,expected", [
+    ([1, 3, 0, 1, 5, 1, 1, 1], 1.0, 0.5, 0.5, 105, 999, 0.055),
+    ([0, 0, 0, 1, 3.5], 0.5, 0.0, 1.0, 4, 9999, 0.0504),
+])
+def test_rounded_gumbel_inclusive_rank_near_five_percent(
+    values, quantum, location, scale, seed, draws, expected,
+) -> None:
+    from record_leverage import RoundedReference
+
+    report = analyze(values, [50], [0], draws=draws, seed=seed,
+                     measurement=RoundedReference(quantum, location, scale))
+    assert report["periods"][0]["calibration"]["gumbel_p"] == expected
+
+
+def test_rounded_gumbel_counts_identical_ratios_from_different_samples(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from record_leverage import RoundedReference
+    from record_leverage import audit
+
+    # Both exact scores have record-order ratio 3/7. The reference's first
+    # value is also a maximum, so its deliberate first deletion ties too.
+    monkeypatch.setattr(audit, "gev_ppf", lambda uniforms, shape: np.array([[5, 0, 1, 2, 5]]))
+    report = analyze([0, 0, 4, 4, 5], [50], [0], draws=1, seed=1,
+                     measurement=RoundedReference(1, 0, 1), include_mismatched=True)
+    assert report["periods"][0]["calibration"]["gumbel_p"] == 1.0
+    assert report["periods"][0]["demonstration"]["gumbel_mismatched_rank"] == 1.0
+
+
+def test_rounded_gumbel_distinguishes_adjacent_ratios_and_reverses_for_short_period(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from record_leverage import RoundedReference
+    from record_leverage import audit
+
+    # The fraction (2s - 1)/(4s - 1) increases strictly with s. These two
+    # integer spreads differ by one, but the fractions round to the same float.
+    high_bin = 2**52 - 1
+    reference = np.array([[-high_bin, -high_bin + 1, high_bin - 1, high_bin - 1]])
+    monkeypatch.setattr(audit, "gev_ppf", lambda uniforms, shape: reference)
+    values = [-high_bin, -high_bin + 1, high_bin, high_bin]
+    report = analyze(values, [50, 1.01], [0], draws=1, seed=1,
+                     measurement=RoundedReference(1, 0, 1))
+    assert [row["calibration"]["gumbel_p"] for row in report["periods"]] == [0.5, 1.0]
+
+
+def test_rounded_gumbel_invalid_references_depend_on_the_deletion_rule(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from record_leverage import RoundedReference
+    from record_leverage import audit
+
+    observed = [0, 0, 4, 4, 5]
+    reference = np.array([observed, [0, 0, 0, 0, 5], [5, 0, 0, 0, 0]])
+    monkeypatch.setattr(audit, "gev_ppf", lambda uniforms, shape: reference)
+    report = analyze(observed, [50], [0], draws=3, seed=1,
+                     measurement=RoundedReference(1, 0, 1), include_mismatched=True)
+    row = report["periods"][0]
+    assert row["calibration"]["gumbel_invalid_reference_fits"] == 2
+    assert row["calibration"]["gumbel_p"] == 1.0
+    assert row["demonstration"]["gumbel_mismatched_rank"] == 0.5
 
 
 def test_cli_fails_when_both_models_are_unavailable(

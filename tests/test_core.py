@@ -51,6 +51,35 @@ def test_fit_endpoints_move_with_location_and_are_open() -> None:
     assert Fit(5.0, 2.0, 0.25).support_contains(-2.99)
 
 
+@pytest.mark.parametrize("shape", [-0.5, 0.5])
+def test_support_and_density_at_location_when_endpoint_rounds_to_location(shape: float) -> None:
+    fit = Fit(1.0, 2**-55, shape)
+    assert fit.support_contains(1.0)
+    assert gev_log_likelihood(fit, [1.0]) == pytest.approx(-math.log(fit.scale) - 1)
+
+
+def test_support_resolves_binary64_cancellation_at_a_finite_endpoint() -> None:
+    fit = Fit(0.0, 0.1, -0.01)
+    # The quotient -scale/shape rounds down to 10, which is still in support.
+    assert fit.upper_endpoint() == 10.0
+    assert fit.support_contains(10.0)
+    assert math.isfinite(gev_log_likelihood(fit, [10.0]))
+    assert not fit.support_contains(np.nextafter(10.0, math.inf))
+    assert gev_log_likelihood(fit, [np.nextafter(10.0, math.inf)]) == -math.inf
+
+
+def test_support_keeps_a_time_displacement_smaller_than_location_spacing() -> None:
+    fit = Fit(1.0, 2**-55, 0.5, slope=1.0)
+    t_inside, t_outside = fit.scale, 2 * fit.scale
+    assert fit.support_contains(1.0, t_inside)
+    assert not fit.support_contains(1.0, t_outside)
+    a = math.log(0.5) / fit.shape
+    assert gev_log_likelihood(fit, [1.0], [t_inside]) == pytest.approx(
+        -math.log(fit.scale) - (1 + fit.shape) * a - math.exp(-a)
+    )
+    assert gev_log_likelihood(fit, [1.0], [t_outside]) == -math.inf
+
+
 def test_return_level_uses_requested_time_and_extreme_period() -> None:
     fit = Fit(location=2.0, scale=3.0, shape=0.0, slope=0.4)
     period = 1e100
@@ -181,6 +210,33 @@ def test_fixed_shape_profile_matches_full_fit_at_its_shape() -> None:
     assert gev_log_likelihood(unsupported, [0.0, 4.0]) == -math.inf
     with pytest.raises(ValueError, match="[Ss]hape"):
         fit_mle(sample, shape=0.6)
+
+
+def test_warm_start_cannot_replace_a_better_deterministic_candidate() -> None:
+    sample = [33.152, 33.986, 33.797, 33.850, 35.090, 39.486, 38.786, 39.844,
+              38.048, 40.385, 38.562, 33.667, 34.725, 33.978, 38.267]
+    times = np.linspace(-7, 0.2, len(sample))
+    cold = fit_mle(sample, times)
+    warm = fit_mle(sample, times, warm_start=Fit(37, 2, -0.15, 0.25))
+    assert gev_log_likelihood(warm, sample, times) >= gev_log_likelihood(cold, sample, times) - 1e-8
+    assert warm.return_level(50) >= 52.865
+
+
+def test_stationary_mle_also_compares_a_poor_warm_start() -> None:
+    sample = [0, 1, 2, 3, 4, 7]
+    cold = fit_mle(sample)
+    warm = fit_mle(sample, warm_start=Fit(14.0, 0.05, -0.5))
+    assert gev_log_likelihood(warm, sample) >= gev_log_likelihood(cold, sample) - 1e-8
+
+
+def test_shape_free_trend_compares_positive_boundary_candidate() -> None:
+    sample = [2.6, 3.7, 0.6, 0.4, 0.8, 2.6, 1.4]
+    times = np.arange(len(sample))
+    profile = fit_mle(sample, times, shape=0.5)
+    cold = fit_mle(sample, times)
+    assert gev_log_likelihood(profile, sample, times) == pytest.approx(-10.227742376484734, abs=1e-8)
+    assert gev_log_likelihood(cold, sample, times) >= gev_log_likelihood(profile, sample, times) - 1e-8
+    assert cold.return_level(50) == pytest.approx(7.4853, abs=0.0001)
 
 
 def test_location_trend_estimation_respects_time_specific_support() -> None:

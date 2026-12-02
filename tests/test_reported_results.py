@@ -7,6 +7,22 @@ ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 
+def test_archive_cli_requests_the_same_scan_as_the_page(capsys) -> None:
+    from record_leverage.cli import main
+
+    case = json.loads((ROOT / "validation/case.json").read_text())
+    periods = [("--period", format(row["period"], "g")) for row in case["periods"]]
+    options = [token for pair in periods for token in pair]
+    assert " ".join(options) + f" --seed {case['reference_seed']}" in README
+    assert main([str(ROOT / "validation/kamloops-summer-maxima.csv"), *options,
+                 "--seed", str(case["reference_seed"])]) == 0
+    replay = json.loads(capsys.readouterr().out)
+    for actual, expected in zip(replay["periods"], case["periods"], strict=True):
+        assert actual["period"] == expected["period"]
+        for key in ("gev_grid_max_p", "gev_bonferroni_p"):
+            assert actual["calibration"][key] == expected["calibration"][key]
+
+
 def test_readme_case_table_rounds_estimates_and_shifts_independently() -> None:
     case = json.loads((ROOT / "validation/case.json").read_text(encoding="utf-8"))
     period = next(row for row in case["periods"] if row["period"] == 50)
@@ -52,6 +68,15 @@ def test_reported_power_and_support_counts_match_the_endpoint_replay() -> None:
     assert four["D50_alerts"] == known["attempted"]
     assert f"{known['rejects']:,}" in README
     assert f"{known['attempted']:,}" in README
+
+
+def test_readme_external_effects_match_the_prespecified_results() -> None:
+    external = json.loads((ROOT / "validation/external_check.json").read_text())
+    assert f"{external['first_year']}–{external['last_year']}" in README
+    for station in external["stations"]:
+        row, = station["historical_diagnostic"]["periods"]
+        gev = next(model for model in row["models"] if model["id"] == "gev-lmom")
+        assert f"{gev['delta']:+.3f}°C" in README
 
 
 def test_readme_follow_up_rates_match_the_review_study() -> None:

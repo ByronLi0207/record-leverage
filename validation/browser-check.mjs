@@ -184,6 +184,11 @@ try {
     return [Number(note.dataset.value), note.textContent.includes("5,263"), note.textContent.includes("29.9%")];
   }), [fourScale.D50_support_conflicts, true, true]);
   assert.equal(await evaluate(() => Number(document.querySelector("#plot-year").textContent)), results.reference_year);
+  const replay = await evaluate(() => document.querySelector("#archive-cli")?.textContent ?? "");
+  for (const { period } of results.periods) assert(replay.includes(`--period ${period}`));
+  assert(replay.includes(`--seed ${results.reference_seed}`));
+  assert(await evaluate(() => document.querySelector("#return-caption").textContent.includes("nominal")),
+         "The figure caption must identify nominal interval coverage");
   const controlGap = await evaluate(() => {
     const top = document.querySelector("#return-figure").getBoundingClientRect().top;
     return top - document.querySelector(".case-figure .controls").getBoundingClientRect().bottom;
@@ -249,8 +254,9 @@ try {
     assert(state.readout.includes(`${entry.period}-year`), "The text readout did not follow the selected period");
     const unsupported = entry.models.find((model) => model.id === "gev-lmom" && !model.support_ok);
     if (unsupported) {
-      assert(state.warning.includes(`${unsupported.endpoint_before.toFixed(2)} °C`));
-      assert(state.warning.includes(`${results.record.value.toFixed(1)} °C`));
+      assert(state.readout.includes(`${unsupported.endpoint_before.toFixed(2)} °C`));
+      assert(state.readout.includes(`${results.record.value.toFixed(1)} °C`));
+      assert(state.warning.includes("outside its support"));
     }
     const sensitivity = results.source_step_sensitivity;
     const withStep = sensitivity.periods.find(({ period }) => period === entry.period);
@@ -309,6 +315,13 @@ try {
       return caption.width <= prose.width;
     });
     assert(captionFits, `The interval table caption must stay readable without scrolling at ${width}px`);
+    if (width === 390) {
+      const replayFits = await evaluate(() => {
+        const block = document.querySelector("#archive-cli").parentElement;
+        return block.scrollWidth <= block.clientWidth;
+      });
+      assert(replayFits, "The full archive command should be visible at 390px");
+    }
     const expandedWidth = await evaluate(() => {
       const disclosures = [...document.querySelectorAll("main details")];
       disclosures.forEach((item) => { item.open = true; });
@@ -335,6 +348,7 @@ try {
       "Model values, support warnings, paired shift ranges, rounded intervals, and plotted marker positions",
       "Station-source sensitivity at each selected period",
       "Shape-grid ranks and controlling shape, default-grid shock counts and fitted support conflicts",
+      "Archive replay flags match the period scan and fixed seed, and caption identifies nominal coverage",
       "Lead result precedes the figure, with chart and prose aligned",
       "Study headline rates",
       "README chart data and local page anchors",

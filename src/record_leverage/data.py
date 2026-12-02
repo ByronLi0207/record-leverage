@@ -134,6 +134,8 @@ def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
         for start_line, row in records:
             if not row:
                 continue
+            if len(row) > len(header):
+                raise ValueError(f"extra CSV fields on line {start_line}: expected {len(header)}, got {len(row)}")
             if flag_column is not None:
                 if flag_column >= len(row):
                     raise ValueError(f"missing completeness flag on CSV line {start_line}")

@@ -80,8 +80,8 @@
           "status": "ok",
           "reason": null,
           "before": 41.83923110034716,
-          "after": 40.19936715242862,
-          "delta": 1.6398639479185424,
+          "after": 40.19936718400861,
+          "delta": 1.639863916338558,
           "parameters_before": {
             "location": 36.842911961622846,
             "scale": 1.988074632714515,
@@ -89,13 +89,13 @@
             "slope": 0.0
           },
           "parameters_after": {
-            "location": 37.11638465261782,
-            "scale": 1.9187768566556596,
-            "shape": -0.46682344176216184,
+            "location": 37.116384804726735,
+            "scale": 1.918776719848342,
+            "shape": -0.46682341381717984,
             "slope": 0.0
           },
           "endpoint_before": 54.00654424699628,
-          "endpoint_after": 41.226668509428166,
+          "endpoint_after": 41.22666861452678,
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
@@ -116,34 +116,34 @@
           "label": "GEV · Location trend",
           "status": "ok",
           "reason": null,
-          "before": 42.54129327608653,
-          "after": 40.72802206954347,
-          "delta": 1.813271206543054,
+          "before": 42.54129135239562,
+          "after": 40.7280223627914,
+          "delta": 1.8132689896042202,
           "parameters_before": {
-            "location": 37.750857591667526,
-            "scale": 1.9649810799892082,
-            "shape": -0.13766475246876791,
-            "slope": 0.24455360338644125
+            "location": 37.75085894515951,
+            "scale": 1.9649799496930085,
+            "shape": -0.13766483113659617,
+            "slope": 0.24455387877043974
           },
           "parameters_after": {
-            "location": 37.73775001502026,
-            "scale": 1.8766490585128932,
-            "shape": -0.47406950899706535,
-            "slope": 0.1687436836069879
+            "location": 37.73775009694959,
+            "scale": 1.8766490200084984,
+            "shape": -0.47406942953699255,
+            "slope": 0.1687437607665051
           },
-          "endpoint_before": 52.024526375803134,
-          "endpoint_after": 41.69634474194776,
+          "endpoint_before": 52.024511362190275,
+          "endpoint_after": 41.69634540616697,
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
-            41.05891232580578,
-            43.726762295881805
+            41.05891156109768,
+            43.72675933119356
           ],
           "bootstrap_valid": 1599,
           "bootstrap_total": 1599,
           "paired_shift_interval": [
-            0.1517555907588719,
-            0.8883815317135089
+            0.15175548704217373,
+            0.8883809453476667
           ],
           "paired_bootstrap_valid": 1599,
           "paired_bootstrap_total": 1599
@@ -264,8 +264,8 @@
           "status": "ok",
           "reason": null,
           "before": 43.08400293689084,
-          "after": 40.56170581785779,
-          "delta": 2.522297119033046,
+          "after": 40.561705858054474,
+          "delta": 2.522297078836364,
           "parameters_before": {
             "location": 36.842911961622846,
             "scale": 1.988074632714515,
@@ -273,13 +273,13 @@
             "slope": 0.0
           },
           "parameters_after": {
-            "location": 37.11638465261782,
-            "scale": 1.9187768566556596,
-            "shape": -0.46682344176216184,
+            "location": 37.116384804726735,
+            "scale": 1.918776719848342,
+            "shape": -0.46682341381717984,
             "slope": 0.0
           },
           "endpoint_before": 54.00654424699628,
-          "endpoint_after": 41.226668509428166,
+          "endpoint_after": 41.22666861452678,
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
@@ -300,34 +300,34 @@
           "label": "GEV · Location trend",
           "status": "ok",
           "reason": null,
-          "before": 43.68290942435796,
-          "after": 41.07377588821606,
-          "delta": 2.609133536141902,
+          "before": 43.68290653629326,
+          "after": 41.07377626783195,
+          "delta": 2.6091302684613105,
           "parameters_before": {
-            "location": 37.750857591667526,
-            "scale": 1.9649810799892082,
-            "shape": -0.13766475246876791,
-            "slope": 0.24455360338644125
+            "location": 37.75085894515951,
+            "scale": 1.9649799496930085,
+            "shape": -0.13766483113659617,
+            "slope": 0.24455387877043974
           },
           "parameters_after": {
-            "location": 37.73775001502026,
-            "scale": 1.8766490585128932,
-            "shape": -0.47406950899706535,
-            "slope": 0.1687436836069879
+            "location": 37.73775009694959,
+            "scale": 1.8766490200084984,
+            "shape": -0.47406942953699255,
+            "slope": 0.1687437607665051
           },
-          "endpoint_before": 52.024526375803134,
-          "endpoint_after": 41.69634474194776,
+          "endpoint_before": 52.024511362190275,
+          "endpoint_after": 41.69634540616697,
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
-            41.80712950317951,
-            45.31158994304567
+            41.80712790834117,
+            45.31158908283217
           ],
           "bootstrap_valid": 1599,
           "bootstrap_total": 1599,
           "paired_shift_interval": [
-            0.19030857035475227,
-            1.3694216835771356
+            0.1903084071420506,
+            1.3694162218750427
           ],
           "paired_bootstrap_valid": 1599,
           "paired_bootstrap_total": 1599
@@ -448,8 +448,8 @@
           "status": "ok",
           "reason": null,
           "before": 43.932578149140056,
-          "after": 40.74666669912518,
-          "delta": 3.1859114500148795,
+          "after": 40.746666748008934,
+          "delta": 3.185911401131125,
           "parameters_before": {
             "location": 36.842911961622846,
             "scale": 1.988074632714515,
@@ -457,13 +457,13 @@
             "slope": 0.0
           },
           "parameters_after": {
-            "location": 37.11638465261782,
-            "scale": 1.9187768566556596,
-            "shape": -0.46682344176216184,
+            "location": 37.116384804726735,
+            "scale": 1.918776719848342,
+            "shape": -0.46682341381717984,
             "slope": 0.0
           },
           "endpoint_before": 54.00654424699628,
-          "endpoint_after": 41.226668509428166,
+          "endpoint_after": 41.22666861452678,
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
@@ -484,34 +484,34 @@
           "label": "GEV · Location trend",
           "status": "ok",
           "reason": null,
-          "before": 44.4473691622654,
-          "after": 41.24921272583057,
-          "delta": 3.1981564364348367,
+          "before": 44.4473655791538,
+          "after": 41.24921316083944,
+          "delta": 3.19815241831436,
           "parameters_before": {
-            "location": 37.750857591667526,
-            "scale": 1.9649810799892082,
-            "shape": -0.13766475246876791,
-            "slope": 0.24455360338644125
+            "location": 37.75085894515951,
+            "scale": 1.9649799496930085,
+            "shape": -0.13766483113659617,
+            "slope": 0.24455387877043974
           },
           "parameters_after": {
-            "location": 37.73775001502026,
-            "scale": 1.8766490585128932,
-            "shape": -0.47406950899706535,
-            "slope": 0.1687436836069879
+            "location": 37.73775009694959,
+            "scale": 1.8766490200084984,
+            "shape": -0.47406942953699255,
+            "slope": 0.1687437607665051
           },
-          "endpoint_before": 52.024526375803134,
-          "endpoint_after": 41.69634474194776,
+          "endpoint_before": 52.024511362190275,
+          "endpoint_after": 41.69634540616697,
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
-            42.2105862437762,
-            46.567804321918445
+            42.21058439804939,
+            46.567798939727076
           ],
           "bootstrap_valid": 1599,
           "bootstrap_total": 1599,
           "paired_shift_interval": [
-            0.21200410564645666,
-            1.7834589539634436
+            0.2120000359646129,
+            1.7834576589862
           ],
           "paired_bootstrap_valid": 1599,
           "paired_bootstrap_total": 1599
@@ -631,45 +631,45 @@
     "step_year": 2013,
     "step_search_bound_c": 14.5,
     "full": {
-      "step_c": 2.52538772474095,
+      "step_c": 2.525387725147587,
       "parameters": {
-        "location": 36.869594565563915,
-        "scale": 1.879400332072555,
-        "shape": -0.170724121092577,
-        "slope": 0.05951250315033388
+        "location": 36.8695936804435,
+        "scale": 1.8794000283435521,
+        "shape": -0.1707240952143735,
+        "slope": 0.059512352747280214
       },
-      "log_likelihood": -146.01459902609218,
-      "trend_only_log_likelihood": -149.7681899829642
+      "log_likelihood": -146.01459902608673,
+      "trend_only_log_likelihood": -149.7681899829479
     },
     "withheld": {
-      "step_c": 1.1513529634860067,
+      "step_c": 1.151352963435579,
       "parameters": {
-        "location": 37.262213605590645,
-        "scale": 1.8296502604334743,
-        "shape": -0.4611949779096316,
-        "slope": 0.06920285578475555
+        "location": 37.26221374429485,
+        "scale": 1.8296501528138727,
+        "shape": -0.46119496137915617,
+        "slope": 0.0692028951237878
       },
-      "log_likelihood": -132.1086256021945,
-      "trend_only_log_likelihood": -133.32023669061422
+      "log_likelihood": -132.1086256021943,
+      "trend_only_log_likelihood": -133.32023669061243
     },
     "periods": [
       {
         "period": 20,
-        "full": 43.77358438435356,
-        "withheld": 41.37250728466993,
-        "shift": 2.401077099683633
+        "full": 43.7735829461317,
+        "withheld": 41.37250730583194,
+        "shift": 2.4010756402997586
       },
       {
         "period": 50,
-        "full": 44.748591532265905,
-        "withheld": 41.72469617155011,
-        "shift": 3.023895360715798
+        "full": 44.748590022858984,
+        "withheld": 41.724696191807055,
+        "shift": 3.0238938310519288
       },
       {
         "period": 100,
-        "full": 45.38402647591043,
-        "withheld": 41.90531740198235,
-        "shift": 3.47870907392808
+        "full": 45.38402493360094,
+        "withheld": 41.90531742425193,
+        "shift": 3.4787075093490074
       }
     ]
   },
