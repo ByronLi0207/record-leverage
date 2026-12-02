@@ -18,7 +18,8 @@ from validation.build_case import (
 )
 from validation.review_study import support_status
 
-SEED = 2026120202
+# Study-wide seed is distinct from calibration_scope's root seed.
+SEED = 2026120203
 SERIES = 1200
 BLOCKS = 70
 DRAWS = 799

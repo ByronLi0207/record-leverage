@@ -11,6 +11,8 @@ Run `make all` from the repository root with `uv`, Node.js 22 or later, and Chro
 | [Follow-up study](REVIEW_STUDY.md) and [results](review_study.json) | Compare fixed and redrawn reference banks, paired rounded and continuous samples, and alert rates under common shape grids and support rules. |
 | [Calibration scope](CALIBRATION_SCOPE.md) and [results](calibration_scope.json) | Stress-test off-grid shapes and coarse quantization. Compare multiple shapes against maximum, gap and trimmed L-moment maximum baselines with a shared empirical false-alert target. |
 | [Interval coverage](INTERVAL_STUDY.md) and [results](interval_study.json) | Fit independent stationary series, then check pointwise return-level coverage and prediction coverage of the simulated shift ranges. |
+| [Likelihood interval coverage](MLE_INTERVAL_STUDY.md) | Check return-level and paired shift coverage under stationary and trend likelihood fits with independent simulated series. |
+| [Endpoint and station-source checks](STRESS_SCOPE.md) and [results](stress_scope.json) | Contrast endpoint-preserving with additive shocks and refit the station step after adding incompletely observed summers. |
 | [Reference-bank checks](reference_quality.csv) and [matched examples](matched_examples.json) | Audit the generated references and save the synthetic samples used to illustrate different shifts at similar record heights. |
 | [Figure](simulation.svg) and [simulation summary](study_summary.json) | Generate plots and browser aggregates from computed results. |
 | [README figure](../docs/record-leverage.png) and [cover](../docs/cover.png) | Draw the case estimates and simulation false-alert rates from the existing result files using the local figure style. |

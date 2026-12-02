@@ -28,7 +28,7 @@
     <p class="byline">ByronLi0207 · version 0.1.0 · <time datetime="2026-12-02">2 December 2026</time></p>
 
     <p id="case-intro">The Kamloops series compares heat return levels with the record summer included and withheld.</p>
-    <p>A full fit and a fit that withholds the hottest summer show how sensitive the estimated heat levels are to that observation.</p>
+    <p id="status-text" role="status"></p>
 
     <p id="load-error" role="alert" hidden>The generated case or simulation data could not be loaded. Run <code>make all</code> from the repository.</p>
     <noscript>Enable JavaScript to switch return periods and read the corresponding tables.</noscript>
@@ -46,7 +46,6 @@
         <img id="return-figure" src="record-leverage-50.png" width="1200" height="575"
              alt="Estimated 50-year summer heat levels for four Kamloops model fits with the record included and withheld.">
       </picture>
-      <p id="status-text" class="readout" role="status"></p>
       <p id="fit-warning" class="figure-warning" hidden></p>
       <figcaption id="return-caption">Open dots omit the record. Blue dots include it. Gray bars show full-fit intervals. The trend is evaluated in <span id="plot-year"></span>. <a href="#model-comparison">Estimates and interval bounds</a>.</figcaption>
     </figure>
@@ -90,12 +89,13 @@
       <summary>Detection under a simulated one-summer shift</summary>
       <p id="power-explanation"></p>
       <div id="power-table" class="table-scroll" role="region" aria-label="Detection rates" tabindex="0"></div>
+      <p id="power-support"></p>
       <p id="similar-records"></p>
     </details>
 
     <h2 id="limitations">Limitations</h2>
     <p>The finite-sample guarantee is joint over independent summer maxima from the specified stationary model and a freshly drawn reference. It applies at the predeclared shape points and periods. This archived example uses a fixed seed for replay, and repeated use of a fixed reference can have a different false-alert rate.</p>
-    <p>The reference generates continuous values. Rounding can change alert rates, especially at coarse measurement steps. Shapes between or outside the grid, serial dependence, and changing climate can also change calibration.</p>
+    <p>This archived case uses a continuous reference for recorded temperatures. Rounding can change alert rates, especially at coarse steps. The CLI can simulate the same rounding rule when the latent location and scale are known. Shapes between or outside the grid, serial dependence, and changing climate can also affect calibration.</p>
     <p>A full fit whose support excludes the measured record needs review before its return levels can inform risk decisions. The bootstrap intervals are pointwise and conditional on each fit, with coverage that can differ from its nominal level. Operational thresholds and attribution require separate evidence.</p>
 
     <h2 id="reproduce">Reproduce</h2>

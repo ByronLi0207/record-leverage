@@ -36,7 +36,7 @@
       },
       {
         "bank": "independent",
-        "default_cutoff": 6.871780304294536,
+        "default_cutoff": 6.871780304294537,
         "default_maximizing_shape": 0.45,
         "extended_cutoff": 7.95763153841018,
         "extended_maximizing_shape": 0.49
@@ -1184,9 +1184,9 @@
     "training_per_shape": 30000,
     "target_worst_case_size": 0.05,
     "cutoffs": {
-      "D50": 6.827748416692124,
+      "D50": 6.827748416692126,
       "max": 60.6678578648025,
-      "gap": 43.38621819014724,
+      "gap": 43.38621819014725,
       "trimmed_max": 108.942051039734
     },
     "shock_index_zero_based": 35,

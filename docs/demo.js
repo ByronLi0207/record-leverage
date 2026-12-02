@@ -15,6 +15,7 @@
   const pct = (value, digits = 1) => (100 * value).toFixed(digits) + "%";
   const tailPct = (value) => pct(value, value > 0 && value < 0.001 ? 3 : 2);
   const displayShape = (value) => value.toFixed(2).replace("-", "−");
+  const signedShape = (value) => (value > 0 ? "+" : "") + displayShape(value);
   const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const setNumber = (element, value, text) => {
@@ -68,7 +69,10 @@
     const conclusion = calibration.gev_grid_max_p <= study.settings.alpha
       ? `The maximum grid rank flags this shift at the ${nominalAlert} level.`
       : `The maximum grid rank is above the ${nominalAlert} threshold.`;
-    byId("shape-notes").textContent = `${conclusion} Each shape uses ${number(calibration.reference_draws)} simulations with rank resolution ${tailPct(calibration.resolution)}.`;
+    const controlling = calibration.grid_shapes.filter((_, i) => calibration.gev_grid_p[i] === calibration.gev_grid_max_p);
+    const fitsRecord = entry.models.find((model) => model.id === "gev-lmom").support_ok;
+    const supportNote = fitsRecord ? "" : " The GEV L-moment fit excludes the record from its support.";
+    byId("shape-notes").textContent = `The maximum occurs at ξ = ${controlling.map(signedShape).join(", ")}. ${conclusion}${supportNote} Each shape uses ${number(calibration.reference_draws)} simulations.`;
   }
 
   function render(period) {
@@ -80,7 +84,7 @@
     byId("return-narrow").srcset = `record-leverage-${period}-narrow.png`;
     image.src = `record-leverage-${period}.png`;
     const supported = entry.models.filter((model) => model.support_ok).map((model) => model.delta);
-    byId("status-text").textContent = `Including the record raises the ${period}-year level by ${level(Math.min(...supported))} to ${level(Math.max(...supported))} °C across the fits that contain the record.`;
+    byId("status-text").textContent = `Across the fits that support the record, including it raises the estimated ${period}-year level by ${level(Math.min(...supported))} to ${level(Math.max(...supported))} °C.`;
     const warning = byId("fit-warning");
     warning.hidden = gev.support_ok;
     warning.textContent = gev.support_ok ? ""
@@ -125,6 +129,11 @@
       <caption>Detection rates by shock size.</caption>
       <thead><tr><th scope="col">Shock size</th><th scope="col">Shift</th><th scope="col">Maximum</th><th scope="col">Gap</th><th scope="col">Shift, default grid</th></tr></thead>
       <tbody>${metrics}</tbody></table>`;
+    const fourScale = study.power_gev_50.find((entry) => entry.shock === 4);
+    if (fourScale?.D50_alerts) {
+      const conflicts = fourScale.D50_support_conflicts;
+      setNumber(byId("power-support"), conflicts, `At +4 scale units, ${number(conflicts)} of ${number(fourScale.D50_alerts)} known-shape shift alerts had a fitted support conflict (${pct(conflicts / fourScale.D50_alerts)}).`);
+    }
     if (study.matched_examples?.length === 2) {
       const [one, two] = study.matched_examples;
       byId("similar-records").textContent = `Two simulated series had nearly the same standardized maximum (${one.standardized_maximum.toFixed(3)} and ${two.standardized_maximum.toFixed(3)}) and top-two gap (${one.standardized_top_two_gap.toFixed(3)} and ${two.standardized_top_two_gap.toFixed(3)}). The shift ranks gave p = ${tailPct(one.D50_known_shape_p)} and ${tailPct(two.D50_known_shape_p)}.`;

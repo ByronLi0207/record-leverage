@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import sys
 
-from .audit import DRAW_COUNT, PERIODS, SHAPES, analyze
+from .audit import DRAW_COUNT, PERIODS, SHAPES, RoundedReference, analyze
 from .data import read_sample_rows
 
 
@@ -23,11 +23,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, help="replay a fixed reference seed (default: a fresh random seed)")
     parser.add_argument("--show-mismatched", action="store_true",
                         help="show a deliberately mismatched reference rank as a demonstration only")
+    parser.add_argument("--rounding-quantum", type=float, help="measurement step for a rounded reference")
+    parser.add_argument("--reference-location", type=float, help="known latent location for a rounded reference")
+    parser.add_argument("--reference-scale", type=float, help="known latent scale for a rounded reference")
+    parser.add_argument("--rounding-origin", type=float, help="measurement grid origin (default: 0)")
     args = parser.parse_args(argv)
     try:
+        measurement = None
+        quantum, location, scale = args.rounding_quantum, args.reference_location, args.reference_scale
+        if any(value is not None for value in (quantum, location, scale, args.rounding_origin)):
+            if quantum is None or location is None or scale is None:
+                raise ValueError("rounded references require --rounding-quantum, --reference-location and --reference-scale")
+            origin = args.rounding_origin if args.rounding_origin is not None else 0.0
+            measurement = RoundedReference(quantum, location, scale, origin)
         rows = read_sample_rows(args.csv, args.column)
         report = analyze([row.value for row in rows], args.period or PERIODS, args.shape or SHAPES,
-                         draws=args.draws, seed=args.seed, include_mismatched=args.show_mismatched)
+                         draws=args.draws, seed=args.seed, include_mismatched=args.show_mismatched,
+                         measurement=measurement)
         report["record_csv_line"] = rows[report["record_index"]].line
         print(json.dumps(report, indent=2, allow_nan=False))
     except (OSError, ValueError, RuntimeError) as error:

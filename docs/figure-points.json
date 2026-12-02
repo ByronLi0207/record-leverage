@@ -101,7 +101,7 @@
       }
     ],
     "reference_year": 2021,
-    "sha256": "c09d5df34caa6d0b202c6964d37ca32233c386b0e748fbc5d004ae19e029396a"
+    "sha256": "b3766f1b84639da441190a7bdd3a1fada97f7a76e8c6099747f09976c6bccb81"
   },
   "50": {
     "src": "record-leverage-50.png",
@@ -205,7 +205,7 @@
       }
     ],
     "reference_year": 2021,
-    "sha256": "62d897edf788fecb2af872dd9d3733e2e9d06841daaba457980a85c336442dd0"
+    "sha256": "e73ea9d51664c75df82bf3979ef3759aca423007718cdb6d0fc362c9339d1cbb"
   },
   "readme": {
     "src": "record-leverage.png",
@@ -257,7 +257,7 @@
       }
     ],
     "reference_year": 2021,
-    "sha256": "e996d28f972b72ea37407151bbb577c5ee9d476531f80de1ec73113cb64ddc9a"
+    "sha256": "6ba0bea5b30d121748e65fc82c7d1e886e4e0bd83c3f18ae06675e053943eee9"
   },
   "100": {
     "src": "record-leverage-100.png",
@@ -361,12 +361,12 @@
       }
     ],
     "reference_year": 2021,
-    "sha256": "9f229aa91320cf22de0b2adb30cf9617bc559e818113a9beb5b63e9a9e34193a"
+    "sha256": "2e08d7f95c8a8e8cf5bdd0afb447f106668e68ad9233620c9650b73b08f95c27"
   },
   "cover": {
     "src": "cover.png",
     "matched": 0.048666666666666664,
     "arbitrary": 0.9955,
-    "sha256": "5b53914c000a01bec69706b8b5f9644a8e12b5b67e34b7a0f17ffc8450913d05"
+    "sha256": "712470909355d7f166bb000bdde53bbb208dff9793c9e7ab242422e95ff5443d"
   }
 }

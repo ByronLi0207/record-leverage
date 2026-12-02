@@ -34,6 +34,18 @@ def test_incomplete_summer_remains_in_audit_but_has_no_peak() -> None:
     assert missing.maximum_c is None and absent.maximum_date is None
 
 
+def test_partial_peaks_are_opt_in_and_preserve_completeness_flags() -> None:
+    partial, absent = summer_maxima(
+        station_rows(missing=(1, 3)), 2020, 2021, keep_partial_maxima=True
+    )
+    assert (partial.available_days, partial.maximum_c, partial.maximum_date) == (
+        90, 30.0, date(2020, 6, 6)
+    )
+    assert not partial.complete_summer
+    assert (absent.available_days, absent.maximum_c) == (0, None)
+    assert not absent.complete_summer
+
+
 def test_duplicate_and_missing_marker_fail_with_context() -> None:
     with pytest.raises(ValueError, match="duplicate.*2020-06-01"):
         summer_maxima(station_rows(duplicate=True), 2020, 2020)
@@ -82,3 +94,33 @@ def test_duplicate_headers_cannot_replace_the_record(tmp_path: Path, duplicated:
     output.write_text(f"peak,complete_summer,{duplicated}\n32,TRUE,{filler}\n{maximum}\n")
     with pytest.raises(ValueError, match=f"duplicate CSV column.*{duplicated}"):
         read_sample(output, "peak")
+
+
+def test_unclosed_quote_fails_instead_of_swallowing_record(tmp_path: Path, capsys) -> None:
+    from record_leverage.cli import main
+
+    sample = tmp_path / "maxima.csv"
+    sample.write_text('peak,note\n4,a\n5,b\n6,c\n8,"unclosed\n50,record\n')
+    with pytest.raises(ValueError, match="malformed CSV record starting on line 5"):
+        read_sample(sample, "peak")
+    assert main([str(sample), "--column", "peak", "--draws", "19", "--seed", "2"]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "malformed CSV record starting on line 5" in output.err
+
+
+def test_cli_requires_a_complete_rounding_model(tmp_path: Path, capsys) -> None:
+    import json
+
+    from record_leverage.cli import main
+
+    sample = tmp_path / "maxima.csv"
+    sample.write_text("maximum_c\n0.05\n0.15\n0.25\n0.45\n0.75\n1.05\n")
+    args = [str(sample), "--draws", "19", "--seed", "2", "--rounding-quantum", "0.1"]
+    assert main(args) == 2
+    assert "require --rounding-quantum" in capsys.readouterr().err
+    assert main([*args, "--reference-location", "0.4", "--reference-scale", "0.3", "--rounding-origin", "0.05"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["reference_measurement"] == {
+        "kind": "nearest", "quantum": 0.1, "location": 0.4, "scale": 0.3, "origin": 0.05,
+    }

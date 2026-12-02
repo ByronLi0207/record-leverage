@@ -128,6 +128,11 @@ try {
   "The article must use its white template, a native period control, and a generated plot");
   const paragraphWidth = await evaluate(() => document.querySelector("#case-intro").getBoundingClientRect().width);
   assert(paragraphWidth >= 560 && paragraphWidth <= 800, "Prose column is outside the article width");
+  assert(await evaluate(() => {
+    const prose = document.querySelector("#case-intro").getBoundingClientRect();
+    const chart = document.querySelector("#comparison").getBoundingClientRect();
+    return Math.abs(prose.left - chart.left) < 1 && Math.abs(prose.right - chart.right) < 1;
+  }), "The chart and article must share the same column");
   assert.deepEqual(await evaluate(() => [...document.querySelectorAll("main h2")].map((item) => item.id)),
                    ["method", "validation", "limitations", "reproduce", "references"]);
   assert.equal(await evaluate(() => document.querySelector("#load-error").hidden), true, "Static data did not load");
@@ -161,6 +166,11 @@ try {
   assert.equal(await evaluate(() => document.querySelector("#max-p").textContent),
                `${(100 * results.periods.find(({ period }) => period === 50).calibration.gev_grid_max_p).toFixed(2)}%`,
                "The displayed case rank must match README precision");
+  assert(await evaluate(() => document.querySelector("#status-text").compareDocumentPosition(document.querySelector("#comparison")) === Node.DOCUMENT_POSITION_FOLLOWING),
+         "The selected case result belongs before the figure");
+  const rankNotes = await evaluate(() => document.querySelector("#shape-notes").textContent);
+  assert(rankNotes.includes("+0.45") && rankNotes.includes("excludes the record"),
+         "The grid maximum needs its controlling shape and the independent support warning");
   assert.equal(await evaluate(() => document.querySelector("#simulation-intro")), null,
                "The simulation results belong with the simulation evidence");
   assert(await evaluate(() => document.querySelector("#wide-grid-study")?.textContent.includes("0 / 6,000")),
@@ -168,6 +178,11 @@ try {
   assert.deepEqual(await evaluate(() => [...document.querySelectorAll("#wide-grid-study [data-shock]")]
     .map((row) => [Number(row.dataset.shock), Number(row.lastElementChild.dataset.gridAlerts), Number(row.lastElementChild.dataset.gridTrials)])),
   study.power_gev_50.map(({ shock, grid_D50 }) => [shock, grid_D50.rejects, grid_D50.attempted]));
+  const fourScale = study.power_gev_50.find(({ shock }) => shock === 4);
+  assert.deepEqual(await evaluate(() => {
+    const note = document.querySelector("#power-support");
+    return [Number(note.dataset.value), note.textContent.includes("5,263"), note.textContent.includes("29.9%")];
+  }), [fourScale.D50_support_conflicts, true, true]);
   assert.equal(await evaluate(() => Number(document.querySelector("#plot-year").textContent)), results.reference_year);
   const controlGap = await evaluate(() => {
     const top = document.querySelector("#return-figure").getBoundingClientRect().top;
@@ -319,7 +334,8 @@ try {
       "Local data equal independently loaded package outputs",
       "Model values, support warnings, paired shift ranges, rounded intervals, and plotted marker positions",
       "Station-source sensitivity at each selected period",
-      "Shape-grid and adjusted p-values at consistent precision, default-grid shock counts",
+      "Shape-grid ranks and controlling shape, default-grid shock counts and fitted support conflicts",
+      "Lead result precedes the figure, with chart and prose aligned",
       "Study headline rates",
       "README chart data and local page anchors",
       "Adjacent period selector, keyboard activation and separate narrow plots",

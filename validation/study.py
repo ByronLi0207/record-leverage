@@ -83,14 +83,19 @@ def summarize_indicators(indicator: BoolArray) -> Row:
     }
 
 
-def failure_counts(samples: FloatArray, fits: FloatArray) -> dict[str, int]:
-    """Count failed L-moment fits separately from fitted support violations."""
+def fit_flags(samples: FloatArray, fits: FloatArray) -> tuple[BoolArray, BoolArray]:
+    """Identify finite fitted parameters and finite fits that exclude an observation."""
     location = fits[:, 0, None]
     scale = fits[:, 1, None]
     shape = fits[:, 2, None]
     valid = np.isfinite(fits).all(axis=1) & (fits[:, 1] > 0)
     support = 1 + shape * (samples - location) / scale
-    violations = valid & np.any(support <= 0, axis=1)
+    return valid, valid & np.any(support <= 0, axis=1)
+
+
+def failure_counts(samples: FloatArray, fits: FloatArray) -> dict[str, int]:
+    """Count failed L-moment fits separately from fitted support violations."""
+    valid, violations = fit_flags(samples, fits)
     return {
         "full_fit_failures": int(np.count_nonzero(~valid)),
         "full_support_violations": int(np.count_nonzero(violations)),
@@ -129,7 +134,8 @@ def ar1_samples(
 
 
 def comparison_rows(
-    metadata: Row, p_values: FloatArray, scores: FloatArray, quality: Row
+    metadata: Row, p_values: FloatArray, scores: FloatArray, quality: Row,
+    support_conflicts: BoolArray | None = None,
 ) -> list[Row]:
     scan = scan_p(p_values[:, :len(PERIODS)])
     p = np.column_stack((p_values, scan))
@@ -139,6 +145,8 @@ def comparison_rows(
     for index, name in enumerate(STATISTICS):
         reject = alerts[:, index]
         comparisons = {}
+        if support_conflicts is not None:
+            comparisons["support_conflict_alerts"] = int(np.count_nonzero(reject & support_conflicts))
         if name.startswith("D"):
             for comparator in ("max", "gap"):
                 base = alerts[:, STATISTICS.index(comparator)]
@@ -293,6 +301,7 @@ def simulate(
         fit = fit_lmom_batch(samples, model="gev")
         scores = score_samples(samples, PERIODS)
         quality = quality_for(samples, fit, "gev")
+        _, violations = fit_flags(samples, fit)
         all_grid_ranks = np.stack([pointwise_ranks(references[value], scores) for value in SHAPE_GRID])
         individual = (
             all_grid_ranks[SHAPE_GRID.index(shape)]
@@ -305,7 +314,7 @@ def simulate(
             ("rounded_fit_shape", fitted_grid_ranks(np.array(SHAPE_GRID), all_grid_ranks, fit[:, 2])),
         ):
             metadata = case_metadata(scenario, shape, "gev", reference, **details)
-            rates.extend(comparison_rows(metadata, ranks, scores, quality))
+            rates.extend(comparison_rows(metadata, ranks, scores, quality, violations))
         return fit, scores
 
     for shape in shapes:
@@ -390,6 +399,8 @@ def compact_summary(
             "shock": shock,
             "record_selected_rate": comparison["D50"]["shocked_block_selected_rate"],
             "grid_D50": {key: grid[key] for key in keys},
+            "D50_alerts": comparison["D50"]["rejects"],
+            "D50_support_conflicts": comparison["D50"]["support_conflict_alerts"],
             **{key: row["rate"] for key, row in comparison.items()},
             **{key + "_mcse": row["mcse"] for key, row in comparison.items()},
         })
@@ -443,10 +454,11 @@ def make_plot(path: Path, summary: Row) -> None:
     settings = summary["settings"]
     power_rows = summary["power_gev_50"]
     four_scale = next(row for row in power_rows if row["shock"] == 4.0)
+    grid_four = four_scale["grid_D50"]
     fig, calibration = new_figure(
-        title=f"The 50-year deletion shift flagged {four_scale['D50']:.2%} of four-scale shocks.",
-        subtitle=(f"Percent flagged at the nominal {settings['alpha']:.0%} level in "
-                  f"{settings['evaluation_runs']:,} evaluations per shape or shock size."),
+        title=f"The default shape grid flagged {grid_four['rejects']:,} of {grid_four['attempted']:,} four-scale shocks.",
+        subtitle=(f"50-year deletion diagnostic at a nominal {settings['alpha']:.0%} level. "
+                  f"The known-shape reference flagged {four_scale['D50']:.2%} at the same shock size."),
         height_px=1560, title_chars=43, subtitle_chars=94,
     )
     top = calibration.get_position().y1 - 0.045
@@ -491,9 +503,9 @@ def make_plot(path: Path, summary: Row) -> None:
                           fontsize=11.5, fontweight="bold", color=COLORS["ink"])
 
     for key, label, marker, line_style, label_y in (
-        ("max", "Standardized maximum", "s", "--", 0.45),
-        ("gap", "Standardized top-two gap", "^", ":", 0.59),
-        ("D50", "Deletion shift", "o", "-", 0.73),
+        ("max", "Standardized maximum", "s", "--", 0.48),
+        ("gap", "Standardized top-two gap", "^", ":", 0.62),
+        ("D50", "Deletion shift", "o", "-", 0.76),
     ):
         power.errorbar(
             [row["shock"] for row in power_rows], [row[key] for row in power_rows],
@@ -506,20 +518,37 @@ def make_plot(path: Path, summary: Row) -> None:
             fontsize=9.0, family=SANS, color=colours[key],
             arrowprops={"arrowstyle": "-", "color": colours[key], "lw": 0.75, "relpos": (0, 0.5)},
         )
+    grid_color = COLORS["ink"]
+    power.errorbar(
+        [row["shock"] for row in power_rows], [row["grid_D50"]["rate"] for row in power_rows],
+        yerr=[1.96 * row["grid_D50"]["mcse"] for row in power_rows], color=grid_color,
+        marker="D", markerfacecolor="white", markersize=4.5, linewidth=1.2, linestyle="-.", capsize=2,
+    )
+    power.annotate(
+        f"{grid_four['rate']:.2%} Default-grid shift", xy=(four_scale["shock"], grid_four["rate"]),
+        xytext=(1.045, 0.10), textcoords="axes fraction", ha="left", va="center",
+        fontsize=9, family=SANS, color=grid_color,
+        arrowprops={"arrowstyle": "-", "color": grid_color, "lw": 0.75, "relpos": (0, 0.5)},
+    )
+    alerts = four_scale["D50_alerts"]
+    if alerts:
+        share = four_scale["D50_support_conflicts"] / alerts
+        power.text(1.045, 0.30, f"{share:.1%} of known-shape shift\nalerts had a support conflict",
+                   transform=power.transAxes, va="center", fontsize=9, family=SANS, color=COLORS["dek"])
     power.set(
-        xlabel="Heat added to one prespecified year (scale units)", ylim=(-0.01, 1.07),
+        xlabel="Heat added to one prespecified year (scale units)", ylim=(-0.035, 1.07),
         xticks=[row["shock"] for row in power_rows], yticks=(0, 0.25, 0.50, 0.75, 1.0),
     )
-    power.set_title(f"Single-year shocks with a known-shape reference (ξ = {settings['stress_shape']:.2f})", loc="left",
+    power.set_title(f"Single-year additive shocks (generating ξ = {settings['stress_shape']:.2f})", loc="left",
                     pad=9, family=SANS, fontsize=11.5, fontweight="bold", color=COLORS["ink"])
-    power.text(1.045, 0.87, "Four-scale shock", transform=power.transAxes,
+    power.text(1.045, 0.92, "Four-scale shock", transform=power.transAxes,
                fontsize=9, fontweight="bold", family=SANS, color=COLORS["ink"])
     for axis in (calibration, power):
         axis.axhline(settings["alpha"], color=COLORS["muted"], lw=0.8, ls=(0, (2, 2)))
         axis.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
         axis.xaxis.label.set(family=SANS, fontsize=10, color=COLORS["dek"])
 
-    finish(fig, note="Open diamonds mark shape midpoints. Bars show ±1.96 evaluation MCSE.",
+    finish(fig, note="Open diamonds in the upper plot mark shape midpoints. Bars show ±1.96 evaluation MCSE.",
            source="validation/study_summary.json and validation/simulation_rates.csv",
            credit="ByronLi0207/record-leverage", path=path.with_suffix(".png"))
     with StringIO() as svg:

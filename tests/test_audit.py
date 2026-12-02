@@ -105,6 +105,58 @@ def test_default_uses_new_seed_and_explicit_seed_replays_same_reference(
     assert first["periods"] == replay["periods"]
 
 
+def test_reordering_observations_keeps_the_stationary_comparisons() -> None:
+    sample = [1, 2, 2, 3, 7]
+    first = analyze(sample, [50], [0], draws=19, seed=2)
+    reordered = analyze([sample[-1], *sample[:-1]], [50], [0], draws=19, seed=2)
+    assert (first["record_index"], reordered["record_index"]) == (4, 0)
+    assert first["periods"] == reordered["periods"]
+
+
+def test_large_seed_survives_binary64_json_and_replays() -> None:
+    seed = 2**53 + 1
+    first = analyze(VALUES, [50], [0], draws=19, seed=seed)
+    serialized = json.loads(json.dumps(first), parse_int=float)
+    assert serialized["reference_seed"] == str(seed)
+    assert analyze(VALUES, [50], [0], draws=19, seed=serialized["reference_seed"]) == first
+    safe = analyze(VALUES, [50], [0], draws=19, seed=2**53 - 1)
+    assert safe["reference_seed"] == 2**53 - 1
+
+
+def test_known_measurement_rounds_references_and_uses_observed_bin_scores() -> None:
+    from record_leverage import RoundedReference, gev_ppf, rank_p, score_samples
+
+    measurement = RoundedReference(0.2, 0.72, 0.6, 0.1)
+    bins = np.asarray([0, 1, 2, 4, 5, 8, 11])
+    values = [float(str((1 + 2 * code) / 10)) for code in bins]
+    report = analyze(values, [50], [0], draws=199, seed=123, measurement=measurement)
+    assert report["reference_measurement"] == {
+        "kind": "nearest", "quantum": 0.2, "location": 0.72, "scale": 0.6, "origin": 0.1,
+    }
+    row = report["periods"][0]
+    draws = gev_ppf(np.random.default_rng(123).random((199, len(values))), 0.0)
+    reference = np.rint((0.72 - 0.1) / 0.2 + (0.6 / 0.2) * draws)
+    for name, result in zip(("gumbel", "gev"), row["models"]):
+        score = score_samples(bins[None, :], [50], name)[0, 0]
+        refs = score_samples(reference, [50], name)[:, 0]
+        p = row["calibration"]["gumbel_p" if name == "gumbel" else "gev_grid_max_p"]
+        assert p == rank_p(refs, score)
+        assert row["calibration"][f"statistic_{name}"] == score
+        assert result["delta"] == pytest.approx(score * result["parameters_before"]["scale"])
+    continuous = analyze(values, [50], [0], draws=199, seed=123)
+    assert "reference_measurement" not in continuous
+    assert continuous["periods"][0]["models"][0]["before"] == pytest.approx(row["models"][0]["before"])
+
+
+def test_known_measurement_requires_an_observation_on_the_declared_grid() -> None:
+    from record_leverage import RoundedReference
+
+    with pytest.raises(ValueError, match="quantum and reference scale must be positive"):
+        RoundedReference(0.0, 1.0, 1.0)
+    with pytest.raises(ValueError, match="declared rounding grid"):
+        analyze([0, 1, 2, 3.2, 5], [50], draws=19, seed=1, measurement=RoundedReference(1.0, 0.0, 1.0))
+
+
 def test_cli_fails_when_both_models_are_unavailable(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

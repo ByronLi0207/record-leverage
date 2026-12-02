@@ -12,3 +12,6 @@
 - Normalize time coordinates during trend optimization and detect another proven class of unbounded likelihoods.
 - Add paired shift ranges, coverage results, off-grid calibration tests, and a trimmed L-moment comparator.
 - Use responsive charts and show the default-grid detection counts in the browser.
+- Reject malformed quoted CSV records, preserve integer seed replay through JavaScript, and keep rank ties stable under sample permutations.
+- Add reference simulation for a known rounding rule and latent location and scale.
+- Check likelihood coverage, in-support shocks, and observed peaks from incomplete summers. Show the default grid and fitted-support conflict counts in the technical figure.

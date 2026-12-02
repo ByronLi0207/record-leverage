@@ -123,6 +123,14 @@ def test_paired_computation_is_stable_with_a_large_common_offset() -> None:
     np.testing.assert_allclose(shifted, original, atol=1e-12)
 
 
+@pytest.mark.parametrize("model", ("gumbel", "gev"))
+def test_permuting_a_stationary_sample_preserves_exact_ties(model: str) -> None:
+    samples = [[1, 2, 2, 3, 7], [7, 1, 2, 2, 3]]
+    scores = score_samples(samples, [50], model)
+    np.testing.assert_array_equal(scores[0], scores[1])
+    assert rank_p(np.repeat(scores[0, 0], 999), scores[1, 0]) == 1
+
+
 def test_lmom_gumbel_affine_identity_and_ranks() -> None:
     n = 70
     samples = np.random.default_rng(1410).gumbel(size=(40, n))
@@ -140,6 +148,7 @@ def test_lmom_gumbel_affine_identity_and_ranks() -> None:
 def test_monte_carlo_rank_counts_ties_and_failed_references() -> None:
     assert rank_p([0.0, 2.0, 2.0, math.nan], 2.0) == 4 / 5
     assert rank_p([0.0, 2.0, 2.0, math.nan], 3.0) == 2 / 5
+    assert rank_p([np.nextafter(2.0, 0.0), 2.0, np.nextafter(2.0, math.inf)], 2.0) == 3 / 4
     assert rank_p([0.0, math.inf, -math.inf], 3.0) == 3 / 4
     assert math.isnan(rank_p([0.0], math.nan))
     with pytest.raises(ValueError, match="reference"):

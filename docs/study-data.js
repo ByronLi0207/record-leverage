@@ -63,6 +63,8 @@ window.recordLeverageStudy = {
         "rejects": 0,
         "attempted": 6000
       },
+      "D50_alerts": 273,
+      "D50_support_conflicts": 21,
       "D50": 0.0455,
       "max": 0.042833333333333334,
       "gap": 0.0475,
@@ -79,6 +81,8 @@ window.recordLeverageStudy = {
         "rejects": 0,
         "attempted": 6000
       },
+      "D50_alerts": 436,
+      "D50_support_conflicts": 46,
       "D50": 0.07266666666666667,
       "max": 0.06833333333333333,
       "gap": 0.06983333333333333,
@@ -95,6 +99,8 @@ window.recordLeverageStudy = {
         "rejects": 0,
         "attempted": 6000
       },
+      "D50_alerts": 1443,
+      "D50_support_conflicts": 258,
       "D50": 0.2405,
       "max": 0.22433333333333333,
       "gap": 0.22816666666666666,
@@ -111,6 +117,8 @@ window.recordLeverageStudy = {
         "rejects": 0,
         "attempted": 6000
       },
+      "D50_alerts": 5263,
+      "D50_support_conflicts": 1572,
       "D50": 0.8771666666666667,
       "max": 0.8566666666666667,
       "gap": 0.866,
@@ -127,6 +135,8 @@ window.recordLeverageStudy = {
         "rejects": 0,
         "attempted": 6000
       },
+      "D50_alerts": 5998,
+      "D50_support_conflicts": 1813,
       "D50": 0.9996666666666667,
       "max": 0.9991666666666666,
       "gap": 0.9995,
@@ -140,7 +150,7 @@ window.recordLeverageStudy = {
       "trial": 4320,
       "record_height": 2.9268695786009093,
       "standardized_maximum": 3.1778710207837864,
-      "standardized_top_two_gap": 0.3026998890093365,
+      "standardized_top_two_gap": 0.3026998890093369,
       "D50": 0.18361034429940348,
       "fitted_shape_full": -0.08643784095825871,
       "fitted_shape_omit": -0.10460235792029685,
@@ -152,7 +162,7 @@ window.recordLeverageStudy = {
       "trial": 4676,
       "record_height": 2.9052015124510895,
       "standardized_maximum": 3.1293542908828242,
-      "standardized_top_two_gap": 0.29853451864822933,
+      "standardized_top_two_gap": 0.2985345186482289,
       "D50": 0.2377701161954464,
       "fitted_shape_full": -0.2632920174154938,
       "fitted_shape_omit": -0.3182944802744645,

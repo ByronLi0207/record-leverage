@@ -20,7 +20,7 @@
     "results": {
       "gumbel": {
         "generating_shape": 0.0,
-        "legacy_pointwise_D50_cutoff": 0.4276447505129175,
+        "legacy_pointwise_D50_cutoff": 0.42764475051291706,
         "legacy_pointwise_D50": {
           "attempted": 160000,
           "rejects": 8817,
@@ -780,8 +780,8 @@
     "shock_index_zero_based": 35,
     "grid_score_cutoffs": {
       "D50": 6.790521461015322,
-      "max": 60.17507102769001,
-      "gap": 41.87307393746493
+      "max": 60.17507102769002,
+      "gap": 41.87307393746494
     },
     "grid_null": [
       {
@@ -2401,13 +2401,13 @@
       }
     },
     "raw_score_cutoffs": {
-      "D50": 6.843370867933464,
+      "D50": 6.843370867933462,
       "max": 60.66952480864169,
-      "gap": 43.476864742043986
+      "gap": 43.47686474204399
     },
     "support_gated_score_cutoffs": {
       "D50": 6.444741958327912,
-      "max": 56.57881695523214,
+      "max": 56.57881695523215,
       "gap": 39.23773790712378
     },
     "evaluation_null": [

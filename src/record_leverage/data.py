@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import csv
 from dataclasses import dataclass
 from datetime import date
@@ -11,6 +12,7 @@ import json
 import math
 from pathlib import Path
 import re
+from typing import TextIO
 
 
 @dataclass(frozen=True)
@@ -41,8 +43,10 @@ def verify_station_member(source: Path, manifest: Path) -> bytes:
     return raw
 
 
-def summer_maxima(raw: bytes, first_year: int, last_year: int) -> list[Summer]:
-    """Return one audit row per June–August block in the inclusive window."""
+def summer_maxima(
+    raw: bytes, first_year: int, last_year: int, *, keep_partial_maxima: bool = False,
+) -> list[Summer]:
+    """Return one row per June–August block, with partial peaks only if requested."""
     if first_year > last_year:
         raise ValueError("first_year must not exceed last_year")
     lines = raw.decode("utf-8").splitlines()
@@ -76,7 +80,7 @@ def summer_maxima(raw: bytes, first_year: int, last_year: int) -> list[Summer]:
         count = len(observed)
         estimated = sum("e" in flag.lower() for _, _, flag, _ in observed)
         full = count == (date(year, 9, 1) - date(year, 6, 1)).days
-        if full:
+        if full or (keep_partial_maxima and observed):
             day, value, flag, source_id = max(observed, key=lambda reading: reading[1])
             maxima.append(Summer(year, count, estimated, full, value, day, flag, source_id))
         else:
@@ -101,11 +105,22 @@ def read_sample(path: Path, column: str) -> list[float]:
     return [row.value for row in read_sample_rows(path, column)]
 
 
+def _csv_records(stream: TextIO) -> Iterator[tuple[int, list[str]]]:
+    reader = csv.reader(stream, strict=True)
+    start_line = 1
+    try:
+        for row in reader:
+            yield start_line, row
+            start_line = reader.line_num + 1
+    except csv.Error as error:
+        raise ValueError(f"malformed CSV record starting on line {start_line}: {error}") from error
+
+
 def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
     """Read retained maxima and their one-based starting lines in the source CSV."""
     with path.open(newline="", encoding="utf-8-sig") as stream:
-        reader = csv.reader(stream)
-        header = next(reader, [])
+        records = _csv_records(stream)
+        _, header = next(records, (1, []))
         positions = {}
         for position, name in enumerate(header):
             if name in positions:
@@ -116,9 +131,7 @@ def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
         value_column = positions[column]
         flag_column = positions.get("complete_summer")
         values: list[SampleRow] = []
-        line = reader.line_num + 1
-        for row in reader:
-            start_line, line = line, reader.line_num + 1
+        for start_line, row in records:
             if not row:
                 continue
             if flag_column is not None:

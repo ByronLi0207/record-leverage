@@ -228,10 +228,10 @@ def score_samples(
     reduced = _period_reduced_variate(periods)
     if selection not in ("max", "first"):
         raise ValueError("The selection must be 'max' or 'first'.")
-    # Center both fits at the same datum so their contrast does not lose
-    # precision by subtracting two large, nearly equal fitted locations.
+    # Center both fits at the sample minimum to preserve small contrasts and
+    # ensure that permutations of a sample use identical local coordinates.
     with np.errstate(over="ignore", invalid="ignore"):
-        centered = samples - samples[:, :1]
+        centered = samples - samples.min(axis=1, keepdims=True)
     centered[~np.isfinite(samples).all(axis=1)] = np.nan
     ordered = np.sort(centered, axis=1)
     full = _lmom_fit_sorted(ordered, model)

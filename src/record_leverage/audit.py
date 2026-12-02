@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 import math
 from operator import index
 import secrets
@@ -18,6 +18,49 @@ PERIODS = (20, 50, 100)
 SHAPES = (-0.45, -0.30, -0.15, 0.0, 0.15, 0.30, 0.45)
 DRAW_COUNT = 9_999
 REFERENCE_SEED = 26012021
+_MAX_JSON_SAFE_INTEGER = 2**53 - 1
+_BIN_LIMIT = 2**52
+
+
+@dataclass(frozen=True)
+class RoundedReference:
+    """Known latent location and scale, and a nearest-bin measurement rule."""
+
+    quantum: float
+    location: float
+    scale: float
+    origin: float = 0.0
+
+    def __post_init__(self) -> None:
+        for name in ("quantum", "location", "scale", "origin"):
+            object.__setattr__(self, name, float(getattr(self, name)))
+        if not all(map(math.isfinite, (self.quantum, self.location, self.scale, self.origin))):
+            raise ValueError("rounding and reference parameters must be finite")
+        if self.quantum <= 0 or self.scale <= 0:
+            raise ValueError("rounding quantum and reference scale must be positive")
+        location_in_bins = (self.location - self.origin) / self.quantum
+        scale_in_bins = self.scale / self.quantum
+        if abs(location_in_bins) >= _BIN_LIMIT or not 0 < scale_in_bins < math.inf:
+            raise ValueError("reference location and scale cannot be represented in rounding bins")
+
+    def _observed_bins(self, values: NDArray[np.float64]) -> NDArray[np.float64]:
+        with np.errstate(over="ignore", invalid="ignore"):
+            bins = np.rint((values - self.origin) / self.quantum)
+            reconstructed = self.origin + self.quantum * bins
+            magnitude = np.maximum(np.abs(values), max(abs(self.origin), self.quantum))
+            tolerance = np.minimum(4 * np.finfo(float).eps * magnitude, self.quantum / 8)
+            matches = (np.abs(bins) < _BIN_LIMIT) & (np.abs(values - reconstructed) <= tolerance)
+        if not matches.all():
+            raise ValueError("every observation must lie on the declared rounding grid")
+        return bins
+
+    def _simulated_bins(self, standard: NDArray[np.float64]) -> NDArray[np.float64]:
+        with np.errstate(over="ignore", invalid="ignore"):
+            location = (self.location - self.origin) / self.quantum
+            scale = self.scale / self.quantum
+            bins = np.rint(location + scale * standard)
+        # Exact integer ordering is unavailable beyond the half-bin resolution.
+        return np.where(np.abs(bins) < _BIN_LIMIT, bins, np.nan)
 
 
 def _all_supported(fit: Fit, values: NDArray[np.float64], times: NDArray[np.float64] | None) -> bool:
@@ -37,15 +80,16 @@ def compare_fits(
     times: NDArray[np.float64] | None = None,
     *,
     origin: float = 0.0,
+    unit: float = 1.0,
     delta: float | None = None,
 ) -> dict[str, Any]:
     """Return the comparison at the common time coordinate zero.
 
-    The fits and the sample can be expressed relative to a common origin.
-    The two levels are then restored to the input coordinates separately.
+    The fits and the sample can be expressed in a common relative coordinate.
+    The two levels are restored to the input units separately.
     """
-    before = full.return_level(period) + origin
-    after = withheld.return_level(period) + origin
+    before = full.return_level(period) * unit + origin
+    after = withheld.return_level(period) * unit + origin
     if not all(map(math.isfinite, (before, after))):
         raise ValueError("return levels exceed the floating-point range")
     if delta is None:
@@ -55,8 +99,14 @@ def compare_fits(
             delta = math.fsum((full.location - withheld.location, full_tail, -withheld_tail))
         except OverflowError as error:
             raise ValueError("return-level shift exceeds the floating-point range") from error
+    delta *= unit
     if not math.isfinite(delta):
         raise ValueError("return-level shift exceeds the floating-point range")
+
+    def parameters(fit: Fit) -> dict[str, float]:
+        return asdict(replace(fit, location=fit.location * unit + origin,
+                              scale=fit.scale * unit, slope=fit.slope * unit))
+
     return {
         "id": model_id,
         "label": label,
@@ -65,10 +115,10 @@ def compare_fits(
         "before": before,
         "after": after,
         "delta": delta,
-        "parameters_before": asdict(replace(full, location=full.location + origin)),
-        "parameters_after": asdict(replace(withheld, location=withheld.location + origin)),
-        "endpoint_before": _finite_value(full.upper_endpoint() + origin),
-        "endpoint_after": _finite_value(withheld.upper_endpoint() + origin),
+        "parameters_before": parameters(full),
+        "parameters_after": parameters(withheld),
+        "endpoint_before": _finite_value(full.upper_endpoint() * unit + origin),
+        "endpoint_after": _finite_value(withheld.upper_endpoint() * unit + origin),
         "support_ok": _all_supported(full, values, times),
         "withheld_support_ok": _all_supported(
             withheld, np.delete(values, omitted), None if times is None else np.delete(times, omitted)
@@ -99,9 +149,10 @@ def _moment_comparisons(
     periods: tuple[float, ...],
     model: str,
     label: str,
+    measurement: RoundedReference | None,
 ) -> tuple[list[dict[str, Any]], list[float | None]]:
     """Fit one model independently and report unavailable comparisons explicitly."""
-    origin = float(x[0])
+    origin = float(x.min())
     with np.errstate(over="ignore", invalid="ignore"):
         centered = x - origin
     model_id = f"{model}-lmom"
@@ -115,6 +166,10 @@ def _moment_comparisons(
         return failed, [None] * len(periods)
 
     scores = score_samples(centered[None, :], periods, model)[0, : len(periods)]
+    unit = 1.0
+    if measurement is not None:
+        unit = measurement.quantum
+        origin = measurement.origin + origin * unit
     comparisons = []
     statistics = []
     for period, score in zip(periods, scores):
@@ -122,7 +177,7 @@ def _moment_comparisons(
         try:
             comparison = compare_fits(
                 label, model_id, full, withheld, centered, omitted, period,
-                origin=origin, delta=score * full.scale,
+                origin=origin, unit=unit, delta=score * full.scale,
             )
         except ValueError as error:
             comparison = _unavailable(model_id, label, str(error))
@@ -139,8 +194,9 @@ def analyze(
     grid: Sequence[float] = SHAPES,
     *,
     draws: int = DRAW_COUNT,
-    seed: int | None = None,
+    seed: int | str | None = None,
     include_mismatched: bool = False,
+    measurement: RoundedReference | None = None,
 ) -> dict[str, Any]:
     """Quantify leverage and its rank under named shape points.
 
@@ -150,8 +206,12 @@ def analyze(
     The default draws a fresh, independent reference seed and returns it for
     replay. Finite-sample rank control averages over the data and reference
     sampling. A fixed seed reproduces the bank for a given configuration.
+    Pass a nonnegative integer or its ASCII decimal text to replay. Seeds
+    beyond the exact JSON integer range are returned as decimal strings.
     ``record_index`` addresses the supplied sequence. The optional mismatched
     rank illustrates a selection error and is excluded from calibration.
+    A measurement rule assumes prespecified known latent location and scale.
+    Observations and simulated series are scored in the same nearest bins.
     """
     x = np.asarray(values, dtype=float)
     periods = tuple(float(period) for period in periods)
@@ -170,15 +230,21 @@ def analyze(
     try:
         draws = index(draws)
         # Use a seed that can be represented exactly by JavaScript as well as Python.
-        seed = secrets.randbits(53) if seed is None else index(seed)
+        if seed is None:
+            seed = secrets.randbits(53)
+        elif isinstance(seed, str) and seed.isascii() and seed.isdecimal():
+            seed = int(seed)
+        else:
+            seed = index(seed)
     except TypeError as error:
         raise ValueError("draws and random seed must be integers") from error
     if draws < 1 or seed < 0:
         raise ValueError("draws must be positive and the random seed must be nonnegative")
 
-    omitted = int(np.argmax(x))
-    gumbel, gumbel_obs = _moment_comparisons(x, omitted, periods, "gumbel", "Gumbel · L-moments")
-    gev, gev_obs = _moment_comparisons(x, omitted, periods, "gev", "GEV · L-moments")
+    measured = x if measurement is None else measurement._observed_bins(x)
+    omitted = int(np.argmax(measured))
+    gumbel, gumbel_obs = _moment_comparisons(measured, omitted, periods, "gumbel", "Gumbel · L-moments", measurement)
+    gev, gev_obs = _moment_comparisons(measured, omitted, periods, "gev", "GEV · L-moments", measurement)
     gumbel_available = any(score is not None for score in gumbel_obs)
     gev_available = any(score is not None for score in gev_obs)
     if not (gumbel_available or gev_available):
@@ -200,6 +266,8 @@ def analyze(
         uniforms = rng.random((stop - start, x.size))
         uniforms = np.maximum(uniforms, np.nextafter(0.0, 1.0))
         base_gumbel = gev_ppf(uniforms, 0.0)
+        if measurement is not None:
+            base_gumbel = measurement._simulated_bins(base_gumbel)
         if gumbel_reference is not None:
             gumbel_reference[start:stop] = score_samples(base_gumbel, periods, "gumbel")
         if mismatched_reference is not None:
@@ -208,7 +276,12 @@ def analyze(
             )
         if gev_reference is not None:
             for i, shape in enumerate(shape_grid):
-                sample = base_gumbel if shape == 0 else gev_ppf(uniforms, shape)
+                if shape == 0:
+                    sample = base_gumbel
+                else:
+                    sample = gev_ppf(uniforms, shape)
+                    if measurement is not None:
+                        sample = measurement._simulated_bins(sample)
                 gev_reference[i, start:stop] = score_samples(sample, periods, "gev")
 
     rows = []
@@ -260,11 +333,14 @@ def analyze(
     scan_p = min(1.0, len(rows) * min(valid_p)) if valid_p else None
     for row in rows:
         row["calibration"]["gev_bonferroni_p"] = scan_p
-    return {
+    report = {
         "n": x.size,
         "record_index": omitted,
         "record_value": float(x[omitted]),
         "periods": rows,
-        "reference_seed": seed,
+        "reference_seed": seed if seed <= _MAX_JSON_SAFE_INTEGER else str(seed),
         "reference_sampling": sampling,
     }
+    if measurement is not None:
+        report["reference_measurement"] = {"kind": "nearest", **asdict(measurement)}
+    return report

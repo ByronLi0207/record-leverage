@@ -6,14 +6,14 @@ Both intervals are suppressed if the original full-sample fit excludes an observ
 
 ## Simulation design
 
-In each scenario, draw 1,200 independent fitting series of 70 annual maxima and 1,200 independent held-out series from the same model at location zero and unit scale. Generate 799 parametric draws per fit. The level check asks whether the interval contains the true 50-year return level. The paired-range check asks whether it contains the shift computed on the independent held-out series. The same support rule as in the case governs display. The table uses displayed intervals for the denominator and reports evaluation Monte Carlo standard errors (MCSE) in percentage points. Full attempt and display counts are retained in the machine-readable result. [Settings and results](interval_study.json)
+In each scenario, draw 1,200 independent fitting series of 70 annual maxima and 1,200 independent held-out series from the same model at location zero and unit scale. Generate 799 parametric draws per fit. The level check asks whether the interval contains the true 50-year return level. The paired-range check asks whether it contains the shift computed on the independent held-out series. The same support rule as in the case governs display. The table uses displayed intervals for the denominator and reports evaluation Monte Carlo standard errors (MCSE) in percentage points. Seed 2026120203 is reserved for this study. Each scenario spawns separate streams for fitting, bootstrap, and held-out samples. [Settings and results](interval_study.json)
 
 | Generating model and fitted estimator | Intervals displayed / attempted | True level covered | Held-out shift covered |
 | --- | ---: | ---: | ---: |
-| Gumbel, Gumbel L-moments | 1,200 / 1,200 | 1,123 / 1,200 (93.6%, MCSE 0.71 pp) | 1,111 / 1,200 (92.6%, MCSE 0.76 pp) |
-| GEV ξ = −0.30, GEV L-moments | 1,151 / 1,200 | 1,093 / 1,151 (95.0%, MCSE 0.64 pp) | 975 / 1,151 (84.7%, MCSE 1.06 pp) |
-| GEV ξ = +0.30, GEV L-moments | 1,199 / 1,200 | 1,076 / 1,199 (89.7%, MCSE 0.88 pp) | 1,072 / 1,199 (89.4%, MCSE 0.89 pp) |
+| Gumbel, Gumbel L-moments | 1,200 / 1,200 | 1,129 / 1,200 (94.1%, MCSE 0.68 pp) | 1,116 / 1,200 (93.0%, MCSE 0.74 pp) |
+| GEV ξ = −0.30, GEV L-moments | 1,137 / 1,200 | 1,086 / 1,137 (95.5%, MCSE 0.61 pp) | 950 / 1,137 (83.6%, MCSE 1.10 pp) |
+| GEV ξ = +0.30, GEV L-moments | 1,197 / 1,200 | 1,104 / 1,197 (92.2%, MCSE 0.77 pp) | 1,056 / 1,197 (88.2%, MCSE 0.93 pp) |
 
-Several checks fall below the nominal 95%. The short-tail paired range covered a held-out shift in 81.25% of all attempts when absent ranges are included in the denominator. More inner replicates reduce quantile simulation error. The coverage findings also reflect fitting unknown parameters and, for GEV, uncertainty about the tail shape. The coverage experiment represents stationary continuous L-moment fits at the three specified settings. Likelihood fits, time trends, and rounded data require separate coverage experiments. [Machine-readable results](interval_study.json)
+Several checks fall below the nominal 95%. The short-tail paired range covered a held-out shift in 79.17% of all attempts when absent ranges are included in the denominator. More inner replicates reduce quantile simulation error. The coverage findings also reflect fitting unknown parameters and, for GEV, uncertainty about the tail shape. A separate check uses stationary and trend likelihood fits. Both experiments generate continuous observations. [Machine-readable results](interval_study.json) · [Likelihood coverage](MLE_INTERVAL_STUDY.md)
 
 Run `uv run --locked python -m validation.interval_study` from the repository root or use `make all`. [Simulation code](interval_study.py)

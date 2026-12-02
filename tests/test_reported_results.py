@@ -42,6 +42,18 @@ def test_readme_simulated_rates_match_the_study_results() -> None:
     assert f"{low:.2%}–{high:.2%}" in README
 
 
+def test_reported_power_and_support_counts_match_the_endpoint_replay() -> None:
+    study = json.loads((ROOT / "validation/study_summary.json").read_text(encoding="utf-8"))
+    four = next(row for row in study["power_gev_50"] if row["shock"] == 4)
+    stress = json.loads((ROOT / "validation/stress_scope.json").read_text(encoding="utf-8"))
+    replay = stress["shock_scope"]["original_reference_replay"]["additive_four_scale"]
+    known = replay["known_shape"]["D50"]["support_conflict_among_alerts"]
+    assert four["D50_support_conflicts"] == known["rejects"]
+    assert four["D50_alerts"] == known["attempted"]
+    assert f"{known['rejects']:,}" in README
+    assert f"{known['attempted']:,}" in README
+
+
 def test_readme_follow_up_rates_match_the_review_study() -> None:
     study = json.loads((ROOT / "validation/review_study.json").read_text(encoding="utf-8"))
     banks = study["reference_banks"]["results"]

@@ -1,5 +1,5 @@
 {
-  "seed": 2026120202,
+  "seed": 2026120203,
   "outer_series_per_scenario": 1200,
   "annual_blocks": 70,
   "bootstrap_draws_per_outer_fit": 799,
@@ -18,72 +18,72 @@
         "displayed": 1200,
         "valid_target": 1200,
         "evaluated": 1200,
-        "covered": 1123,
-        "coverage_given_display_and_valid_target": 0.9358333333333333,
-        "covered_per_attempt": 0.9358333333333333,
-        "conditional_mcse": 0.0070739725729580686
+        "covered": 1129,
+        "coverage_given_display_and_valid_target": 0.9408333333333333,
+        "covered_per_attempt": 0.9408333333333333,
+        "conditional_mcse": 0.006810896430366946
       },
       "paired_shift_predictive_range": {
         "attempted": 1200,
         "displayed": 1200,
         "valid_target": 1200,
         "evaluated": 1200,
-        "covered": 1111,
-        "coverage_given_display_and_valid_target": 0.9258333333333333,
-        "covered_per_attempt": 0.9258333333333333,
-        "conditional_mcse": 0.007564498894078744
+        "covered": 1116,
+        "coverage_given_display_and_valid_target": 0.93,
+        "covered_per_attempt": 0.93,
+        "conditional_mcse": 0.007365459931328116
       }
     },
     {
       "model": "gev",
       "shape": -0.3,
       "true_return_level": 2.2993783828437895,
-      "support_valid_generating_fits": 1151,
+      "support_valid_generating_fits": 1137,
       "percentile_level_interval": {
         "attempted": 1200,
-        "displayed": 1151,
+        "displayed": 1137,
         "valid_target": 1200,
-        "evaluated": 1151,
-        "covered": 1093,
-        "coverage_given_display_and_valid_target": 0.9496090356211989,
-        "covered_per_attempt": 0.9108333333333334,
-        "conditional_mcse": 0.006447793087364013
+        "evaluated": 1137,
+        "covered": 1086,
+        "coverage_given_display_and_valid_target": 0.9551451187335093,
+        "covered_per_attempt": 0.905,
+        "conditional_mcse": 0.006138458211239557
       },
       "paired_shift_predictive_range": {
         "attempted": 1200,
-        "displayed": 1151,
+        "displayed": 1137,
         "valid_target": 1200,
-        "evaluated": 1151,
-        "covered": 975,
-        "coverage_given_display_and_valid_target": 0.8470894874022589,
-        "covered_per_attempt": 0.8125,
-        "conditional_mcse": 0.01060829666189426
+        "evaluated": 1137,
+        "covered": 950,
+        "coverage_given_display_and_valid_target": 0.8355321020228672,
+        "covered_per_attempt": 0.7916666666666666,
+        "conditional_mcse": 0.010993650062618451
       }
     },
     {
       "model": "gev",
       "shape": 0.3,
       "true_return_level": 7.412890286806366,
-      "support_valid_generating_fits": 1199,
+      "support_valid_generating_fits": 1197,
       "percentile_level_interval": {
         "attempted": 1200,
-        "displayed": 1199,
+        "displayed": 1197,
         "valid_target": 1200,
-        "evaluated": 1199,
-        "covered": 1076,
-        "coverage_given_display_and_valid_target": 0.8974145120934112,
-        "covered_per_attempt": 0.8966666666666666,
-        "conditional_mcse": 0.008762538047972465
+        "evaluated": 1197,
+        "covered": 1104,
+        "coverage_given_display_and_valid_target": 0.9223057644110275,
+        "covered_per_attempt": 0.92,
+        "conditional_mcse": 0.0077372171425169126
       },
       "paired_shift_predictive_range": {
         "attempted": 1200,
-        "displayed": 1199,
+        "displayed": 1197,
         "valid_target": 1200,
-        "evaluated": 1199,
-        "covered": 1072,
-        "coverage_given_display_and_valid_target": 0.8940783986655546,
-        "covered_per_attempt": 0.8933333333333333,
-        "conditional_mcse": 0.008887313056569163
+        "evaluated": 1197,
+        "covered": 1056,
+        "coverage_given_display_and_valid_target": 0.8822055137844611,
+        "covered_per_attempt": 0.88,
+        "conditional_mcse": 0.00931751905986105
       }
     }
   ]

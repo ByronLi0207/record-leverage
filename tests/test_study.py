@@ -78,3 +78,5 @@ def test_small_study_retains_every_attempt_and_exports_both_reference_types() ->
     assert all(row["attempted"] == 19 for row in references)
     assert {row["generating_shape"] for row in stationary} == set(SHAPE_GRID + SHAPE_MIDPOINTS)
     assert set(summary["gumbel_50"]) == {"matched", "arbitrary_year_reference"}
+    for shock in summary["power_gev_50"]:
+        assert shock["D50_support_conflicts"] <= shock["D50_alerts"] <= 20

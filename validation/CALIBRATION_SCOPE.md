@@ -2,6 +2,8 @@
 
 These experiments use 70 independent blocks and the one-sided 50-year deletion diagnostic at a nominal 5% level. Simulation counts, per-rate Monte Carlo standard errors (MCSEs), pointwise Wilson intervals, and paired differences are in the [machine-readable results](calibration_scope.json). Evaluation uncertainty is conditional on the simulated banks. Rates from different banks describe separate realizations of reference uncertainty. The [repeated-bank study](REVIEW_STUDY.md) describes its effect at specified null shapes.
 
+Within each experiment, reference and evaluation streams are distinct. Comparisons reuse evaluation trials deliberately across methods, across the two shape grids, and before and after rounding or perturbation. An earlier version used the same seed root for this study and the stationary L-moment coverage study, which overlapped two families of child streams across the studies. The current coverage study uses a separate seed root. [Coverage experiment](INTERVAL_STUDY.md)
+
 ## The edge of the shape grid
 
 We evaluated the CLI's seven-point grid from −0.45 to +0.45 and a sensitivity grid that adds −0.49 and +0.49. Each bank used 9,999 reference samples per shape and shared uniforms across its shapes. The archived bank used seed 26012021. A separate independently simulated bank and all evaluation samples use separate streams from seed 2026120202. For each of 17 generating shapes, 60,000 fresh observations were tested against both grids and both banks. The most stringent reference cutoff came from +0.45 for both default banks and +0.49 for both extended banks.

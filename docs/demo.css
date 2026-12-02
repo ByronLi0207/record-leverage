@@ -8,9 +8,10 @@
   background: #fff;
 }
 .skip-link:focus { transform: none; }
+.case-figure.wide { width: 100%; margin-inline: 0; }
 .case-figure .controls { max-width: 720px; margin: 0 auto 4px; }
 .case-figure picture, .case-figure img { display: block; width: 100%; height: auto; }
-.case-figure :is(.readout, .figure-warning, figcaption) { max-width: 720px; margin: 8px auto 0; }
+.case-figure :is(.figure-warning, figcaption) { margin: 8px 0 0; }
 .figure-warning { color: #8f3834; font-size: 15px; }
 .table-scroll { overflow-x: auto; }
 .table-scroll:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
