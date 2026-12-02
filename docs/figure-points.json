@@ -257,7 +257,7 @@
       }
     ],
     "reference_year": 2021,
-    "sha256": "41468de644e7ecd2bd30306710ba81a4a9d1f63d8e4ee50aacb724bf202d5b74"
+    "sha256": "f421db4417e693cb9cfb321765d0147496642a8af3b1321515126456ae4e3832"
   },
   "100": {
     "src": "record-leverage-100.png",
@@ -367,6 +367,6 @@
     "src": "cover.png",
     "matched": 0.048666666666666664,
     "arbitrary": 0.9955,
-    "sha256": "a41b644552dd1c3fb59e4cb6bd5ae593f6671af4340319301585baa9c8115711"
+    "sha256": "b58a7814dfd09e0e1b985e482a7856f9c18abd133dc43e6e6b0c53a93d41d6a4"
   }
 }

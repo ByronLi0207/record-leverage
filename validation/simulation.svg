@@ -3005,16 +3005,6 @@ z
     </g>
    </g>
   </g>
-  <g id="line2d_59">
-   <path d="M 40.32 25.272
-L 535.68 25.272
-" style="fill: none; stroke: #2a2a2a; stroke-width: 0.8; stroke-linecap: square"/>
-  </g>
-  <g id="line2d_60">
-   <path d="M 40.32 549.2448
-L 535.68 549.2448
-" style="fill: none; stroke: #2a2a2a; stroke-width: 0.8; stroke-linecap: square"/>
-  </g>
   <g id="text_34">
    <!-- The default shape grid flagged 0 of 6,000 -->
    <g style="fill: #2a2a2a" transform="translate(40.32 53.404424) scale(0.155 -0.155)">
