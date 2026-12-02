@@ -140,6 +140,7 @@ def analyze(
     *,
     draws: int = DRAW_COUNT,
     seed: int | None = None,
+    include_mismatched: bool = False,
 ) -> dict[str, Any]:
     """Quantify leverage and its rank under named shape points.
 
@@ -149,6 +150,8 @@ def analyze(
     The default draws a fresh, independent reference seed and returns it for
     replay. Finite-sample rank control averages over the data and reference
     sampling. A fixed seed reproduces the bank for a given configuration.
+    ``record_index`` addresses the supplied sequence. The optional mismatched
+    rank illustrates a selection error and is excluded from calibration.
     """
     x = np.asarray(values, dtype=float)
     periods = tuple(float(period) for period in periods)
@@ -188,7 +191,8 @@ def analyze(
     # Bound memory in the sample dimension for user-supplied inputs.
     columns = len(periods) + 2
     gev_reference = np.empty((len(shape_grid), draws, columns)) if gev_available else None
-    gumbel_reference = np.empty((2, draws, columns)) if gumbel_available else None
+    gumbel_reference = np.empty((draws, columns)) if gumbel_available else None
+    mismatched_reference = np.empty((draws, columns)) if gumbel_available and include_mismatched else None
     rng = np.random.default_rng(seed)
     batch_size = max(1, min(draws, 1_000_000 // x.size))
     for start in range(0, draws, batch_size):
@@ -197,8 +201,9 @@ def analyze(
         uniforms = np.maximum(uniforms, np.nextafter(0.0, 1.0))
         base_gumbel = gev_ppf(uniforms, 0.0)
         if gumbel_reference is not None:
-            gumbel_reference[0, start:stop] = score_samples(base_gumbel, periods, "gumbel")
-            gumbel_reference[1, start:stop] = score_samples(
+            gumbel_reference[start:stop] = score_samples(base_gumbel, periods, "gumbel")
+        if mismatched_reference is not None:
+            mismatched_reference[start:stop] = score_samples(
                 base_gumbel, periods, "gumbel", selection="first"
             )
         if gev_reference is not None:
@@ -214,11 +219,10 @@ def analyze(
         if gev_reference is not None and gev_score is not None:
             grid_p = [float(rank_p(ref[:, j], gev_score)) for ref in gev_reference]
             grid_max_p = max(grid_p)
-        gumbel_p = naive_p = None
+        gumbel_p = None
         if gumbel_reference is not None and gumbel_score is not None:
-            gumbel_p = float(rank_p(gumbel_reference[0, :, j], gumbel_score))
-            naive_p = float(rank_p(gumbel_reference[1, :, j], gumbel_score))
-        rows.append({
+            gumbel_p = float(rank_p(gumbel_reference[:, j], gumbel_score))
+        row = {
             "period": period,
             "models": [gumbel[j], gev[j]],
             "calibration": {
@@ -226,7 +230,6 @@ def analyze(
                 "gev_grid_p": grid_p,
                 "gev_grid_max_p": grid_max_p,
                 "gumbel_p": gumbel_p,
-                "naive_p": naive_p,
                 "reference_draws": draws,
                 "resolution": 1.0 / (draws + 1),
                 "gev_invalid_reference_fits": (
@@ -236,12 +239,18 @@ def analyze(
                 ),
                 "gumbel_invalid_reference_fits": (
                     None if gumbel_reference is None
-                    else int(np.count_nonzero(~np.isfinite(gumbel_reference[0, :, j])))
+                    else int(np.count_nonzero(~np.isfinite(gumbel_reference[:, j])))
                 ),
                 "statistic_gev": gev_score,
                 "statistic_gumbel": gumbel_score,
             },
-        })
+        }
+        if include_mismatched:
+            rank = None
+            if mismatched_reference is not None and gumbel_score is not None:
+                rank = float(rank_p(mismatched_reference[:, j], gumbel_score))
+            row["demonstration"] = {"gumbel_mismatched_rank": rank, "valid_for_alerts": False}
+        rows.append(row)
     valid_p = [
         row["calibration"]["gev_grid_max_p"] for row in rows
         if row["calibration"]["gev_grid_max_p"] is not None

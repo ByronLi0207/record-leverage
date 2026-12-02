@@ -31,11 +31,17 @@
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
-            40.4937616942885,
-            42.737621741708935
+            40.48256234180803,
+            42.78586999902325
           ],
-          "bootstrap_valid": 1599,
-          "bootstrap_total": 1599
+          "bootstrap_valid": 6399,
+          "bootstrap_total": 6399,
+          "paired_shift_interval": [
+            0.1637941671597079,
+            0.6493467757921144
+          ],
+          "paired_bootstrap_valid": 6399,
+          "paired_bootstrap_total": 6399
         },
         {
           "id": "gev-lmom",
@@ -63,7 +69,10 @@
           "withheld_support_ok": true,
           "interval": null,
           "bootstrap_valid": 0,
-          "bootstrap_total": 0
+          "bootstrap_total": 0,
+          "paired_shift_interval": null,
+          "paired_bootstrap_valid": 0,
+          "paired_bootstrap_total": 0
         },
         {
           "id": "gev-mle",
@@ -94,38 +103,50 @@
             42.824684331193396
           ],
           "bootstrap_valid": 1599,
-          "bootstrap_total": 1599
+          "bootstrap_total": 1599,
+          "paired_shift_interval": [
+            0.17944971900055826,
+            0.837114156960925
+          ],
+          "paired_bootstrap_valid": 1599,
+          "paired_bootstrap_total": 1599
         },
         {
           "id": "gev-trend",
           "label": "GEV · Location trend",
           "status": "ok",
           "reason": null,
-          "before": 42.541292347408195,
-          "after": 40.72802157234991,
-          "delta": 1.8132707750582875,
+          "before": 42.54129327608653,
+          "after": 40.72802206954347,
+          "delta": 1.813271206543054,
           "parameters_before": {
-            "location": 37.75085884548392,
-            "scale": 1.9649800615334165,
-            "shape": -0.1376647071644545,
-            "slope": 0.24455386988182296
+            "location": 37.750857591667526,
+            "scale": 1.9649810799892082,
+            "shape": -0.13766475246876791,
+            "slope": 0.24455360338644125
           },
           "parameters_after": {
-            "location": 37.737748807084174,
-            "scale": 1.876648816346105,
-            "shape": -0.4740691894298937,
-            "slope": 0.1687440577188109
+            "location": 37.73775001502026,
+            "scale": 1.8766490585128932,
+            "shape": -0.47406950899706535,
+            "slope": 0.1687436836069879
           },
-          "endpoint_before": 52.02452492887629,
-          "endpoint_after": 41.69634569165059,
+          "endpoint_before": 52.024526375803134,
+          "endpoint_after": 41.69634474194776,
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
-            41.05891215375864,
-            43.72677029784551
+            41.05891232580578,
+            43.726762295881805
           ],
           "bootstrap_valid": 1599,
-          "bootstrap_total": 1599
+          "bootstrap_total": 1599,
+          "paired_shift_interval": [
+            0.1517555907588719,
+            0.8883815317135089
+          ],
+          "paired_bootstrap_valid": 1599,
+          "paired_bootstrap_total": 1599
         }
       ],
       "calibration": {
@@ -149,7 +170,6 @@
         ],
         "gev_grid_max_p": 0.9063,
         "gumbel_p": 0.0626,
-        "naive_p": 0.0012,
         "reference_draws": 9999,
         "resolution": 0.0001,
         "gev_invalid_reference_fits": [
@@ -195,11 +215,17 @@
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
-            41.70918275565859,
-            44.53138499160045
+            41.701840421247425,
+            44.611204618351046
           ],
-          "bootstrap_valid": 1599,
-          "bootstrap_total": 1599
+          "bootstrap_valid": 6399,
+          "bootstrap_total": 6399,
+          "paired_shift_interval": [
+            0.2046650911014672,
+            0.8355627596760624
+          ],
+          "paired_bootstrap_valid": 6399,
+          "paired_bootstrap_total": 6399
         },
         {
           "id": "gev-lmom",
@@ -227,7 +253,10 @@
           "withheld_support_ok": true,
           "interval": null,
           "bootstrap_valid": 0,
-          "bootstrap_total": 0
+          "bootstrap_total": 0,
+          "paired_shift_interval": null,
+          "paired_bootstrap_valid": 0,
+          "paired_bootstrap_total": 0
         },
         {
           "id": "gev-mle",
@@ -258,38 +287,50 @@
             44.619742502554594
           ],
           "bootstrap_valid": 1599,
-          "bootstrap_total": 1599
+          "bootstrap_total": 1599,
+          "paired_shift_interval": [
+            0.2360405065813666,
+            1.3695550365084677
+          ],
+          "paired_bootstrap_valid": 1599,
+          "paired_bootstrap_total": 1599
         },
         {
           "id": "gev-trend",
           "label": "GEV · Location trend",
           "status": "ok",
           "reason": null,
-          "before": 43.68290808117525,
-          "after": 41.073775722285035,
-          "delta": 2.609132358890212,
+          "before": 43.68290942435796,
+          "after": 41.07377588821606,
+          "delta": 2.609133536141902,
           "parameters_before": {
-            "location": 37.75085884548392,
-            "scale": 1.9649800615334165,
-            "shape": -0.1376647071644545,
-            "slope": 0.24455386988182296
+            "location": 37.750857591667526,
+            "scale": 1.9649810799892082,
+            "shape": -0.13766475246876791,
+            "slope": 0.24455360338644125
           },
           "parameters_after": {
-            "location": 37.737748807084174,
-            "scale": 1.876648816346105,
-            "shape": -0.4740691894298937,
-            "slope": 0.1687440577188109
+            "location": 37.73775001502026,
+            "scale": 1.8766490585128932,
+            "shape": -0.47406950899706535,
+            "slope": 0.1687436836069879
           },
-          "endpoint_before": 52.02452492887629,
-          "endpoint_after": 41.69634569165059,
+          "endpoint_before": 52.024526375803134,
+          "endpoint_after": 41.69634474194776,
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
-            41.8071302228349,
-            45.311589491351015
+            41.80712950317951,
+            45.31158994304567
           ],
           "bootstrap_valid": 1599,
-          "bootstrap_total": 1599
+          "bootstrap_total": 1599,
+          "paired_shift_interval": [
+            0.19030857035475227,
+            1.3694216835771356
+          ],
+          "paired_bootstrap_valid": 1599,
+          "paired_bootstrap_total": 1599
         }
       ],
       "calibration": {
@@ -313,7 +354,6 @@
         ],
         "gev_grid_max_p": 0.9555,
         "gumbel_p": 0.0626,
-        "naive_p": 0.0012,
         "reference_draws": 9999,
         "resolution": 0.0001,
         "gev_invalid_reference_fits": [
@@ -359,11 +399,17 @@
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
-            42.61229240238467,
-            45.88510543155018
+            42.604113745329904,
+            45.97950335647639
           ],
-          "bootstrap_valid": 1599,
-          "bootstrap_total": 1599
+          "bootstrap_valid": 6399,
+          "bootstrap_total": 6399,
+          "paired_shift_interval": [
+            0.23598586669906926,
+            0.9751358247242382
+          ],
+          "paired_bootstrap_valid": 6399,
+          "paired_bootstrap_total": 6399
         },
         {
           "id": "gev-lmom",
@@ -391,7 +437,10 @@
           "withheld_support_ok": true,
           "interval": null,
           "bootstrap_valid": 0,
-          "bootstrap_total": 0
+          "bootstrap_total": 0,
+          "paired_shift_interval": null,
+          "paired_bootstrap_valid": 0,
+          "paired_bootstrap_total": 0
         },
         {
           "id": "gev-mle",
@@ -422,38 +471,50 @@
             46.0954858137928
           ],
           "bootstrap_valid": 1599,
-          "bootstrap_total": 1599
+          "bootstrap_total": 1599,
+          "paired_shift_interval": [
+            0.27533926573441614,
+            1.7988268986519182
+          ],
+          "paired_bootstrap_valid": 1599,
+          "paired_bootstrap_total": 1599
         },
         {
           "id": "gev-trend",
           "label": "GEV · Location trend",
           "status": "ok",
           "reason": null,
-          "before": 44.447367569894894,
-          "after": 41.24921277451307,
-          "delta": 3.1981547953818206,
+          "before": 44.4473691622654,
+          "after": 41.24921272583057,
+          "delta": 3.1981564364348367,
           "parameters_before": {
-            "location": 37.75085884548392,
-            "scale": 1.9649800615334165,
-            "shape": -0.1376647071644545,
-            "slope": 0.24455386988182296
+            "location": 37.750857591667526,
+            "scale": 1.9649810799892082,
+            "shape": -0.13766475246876791,
+            "slope": 0.24455360338644125
           },
           "parameters_after": {
-            "location": 37.737748807084174,
-            "scale": 1.876648816346105,
-            "shape": -0.4740691894298937,
-            "slope": 0.1687440577188109
+            "location": 37.73775001502026,
+            "scale": 1.8766490585128932,
+            "shape": -0.47406950899706535,
+            "slope": 0.1687436836069879
           },
-          "endpoint_before": 52.02452492887629,
-          "endpoint_after": 41.69634569165059,
+          "endpoint_before": 52.024526375803134,
+          "endpoint_after": 41.69634474194776,
           "support_ok": true,
           "withheld_support_ok": true,
           "interval": [
-            42.210585921396,
-            46.56780515320143
+            42.2105862437762,
+            46.567804321918445
           ],
           "bootstrap_valid": 1599,
-          "bootstrap_total": 1599
+          "bootstrap_total": 1599,
+          "paired_shift_interval": [
+            0.21200410564645666,
+            1.7834589539634436
+          ],
+          "paired_bootstrap_valid": 1599,
+          "paired_bootstrap_total": 1599
         }
       ],
       "calibration": {
@@ -477,7 +538,6 @@
         ],
         "gev_grid_max_p": 0.9776,
         "gumbel_p": 0.0626,
-        "naive_p": 0.0012,
         "reference_draws": 9999,
         "resolution": 0.0001,
         "gev_invalid_reference_fits": [
@@ -518,9 +578,13 @@
   },
   "bootstrap": {
     "seed": 2026120201,
-    "draws_per_model": 1599,
+    "draws_by_estimator": {
+      "lmom": 6399,
+      "mle": 1599
+    },
     "nominal_level": 0.95,
     "minimum_retained_fraction": 0.9,
+    "paired_shift_target": "shift in an independent series under the fitted full model",
     "gumbel_50_seed_check": {
       "seeds": [
         1,
@@ -543,12 +607,22 @@
         "1599": {
           "upper_endpoints_c": [
             44.566244420390426,
-            44.58958404258437,
-            44.66795480737136,
+            44.58958404258436,
+            44.66795480737135,
             44.485195831914346,
             44.736282374719025
           ],
           "span_c": 0.25108654280467846
+        },
+        "6399": {
+          "upper_endpoints_c": [
+            44.630222436949296,
+            44.613458795725535,
+            44.59618551220246,
+            44.60586124312198,
+            44.662026554721294
+          ],
+          "span_c": 0.0658410425188336
         }
       }
     }
@@ -557,45 +631,45 @@
     "step_year": 2013,
     "step_search_bound_c": 14.5,
     "full": {
-      "step_c": 2.525387724576769,
+      "step_c": 2.52538772474095,
       "parameters": {
-        "location": 36.86959348956973,
-        "scale": 1.8794000762802963,
-        "shape": -0.17072413770617775,
-        "slope": 0.0595122773659858
+        "location": 36.869594565563915,
+        "scale": 1.879400332072555,
+        "shape": -0.170724121092577,
+        "slope": 0.05951250315033388
       },
-      "log_likelihood": -146.01459902608522,
-      "trend_only_log_likelihood": -149.76818998294473
+      "log_likelihood": -146.01459902609218,
+      "trend_only_log_likelihood": -149.7681899829642
     },
     "withheld": {
-      "step_c": 1.1513529633509614,
+      "step_c": 1.1513529634860067,
       "parameters": {
-        "location": 37.2622138023317,
-        "scale": 1.8296503635406436,
-        "shape": -0.46119502700769066,
-        "slope": 0.06920290619350827
+        "location": 37.262213605590645,
+        "scale": 1.8296502604334743,
+        "shape": -0.4611949779096316,
+        "slope": 0.06920285578475555
       },
-      "log_likelihood": -132.10862560219476,
-      "trend_only_log_likelihood": -133.32023669069633
+      "log_likelihood": -132.1086256021945,
+      "trend_only_log_likelihood": -133.32023669061422
     },
     "periods": [
       {
         "period": 20,
-        "full": 43.77358261331268,
-        "withheld": 41.3725074800531,
-        "shift": 2.4010751332595817
+        "full": 43.77358438435356,
+        "withheld": 41.37250728466993,
+        "shift": 2.401077099683633
       },
       {
         "period": 50,
-        "full": 44.74858957306479,
-        "withheld": 41.724696327939775,
-        "shift": 3.0238932451250164
+        "full": 44.748591532265905,
+        "withheld": 41.72469617155011,
+        "shift": 3.023895360715798
       },
       {
         "period": 100,
-        "full": 45.384024385420155,
-        "withheld": 41.90531753101762,
-        "shift": 3.4787068544025317
+        "full": 45.38402647591043,
+        "withheld": 41.90531740198235,
+        "shift": 3.47870907392808
       }
     ]
   },

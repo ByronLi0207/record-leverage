@@ -8,3 +8,7 @@
 - Draw independent reference banks by default and report replay seeds. Preserve available models when another fit fails.
 - Reject malformed completeness flags and degenerate trend likelihoods. Compute small level shifts before restoring a large common origin.
 - Add station-source and bootstrap sensitivity checks, compare calibration under rounding and support gates, and surface the fit warning beside the chart.
+- Validate CSV headers and report the record's source line. Show deliberately mismatched ranks only on request in a separate demonstration field.
+- Normalize time coordinates during trend optimization and detect another proven class of unbounded likelihoods.
+- Add paired shift ranges, coverage results, off-grid calibration tests, and a trimmed L-moment comparator.
+- Use responsive charts and show the default-grid detection counts in the browser.

@@ -13,15 +13,17 @@ def test_readme_case_table_rounds_estimates_and_shifts_independently() -> None:
     rows = [line for line in README.splitlines() if line.startswith(("| Gumbel", "| GEV"))]
     assert len(rows) == len(period["models"])
     for text, model in zip(rows, period["models"]):
-        _, before, after, shift, interval = [part.strip() for part in text.strip("|").split("|")]
+        _, before, after, shift, interval, paired = [part.strip() for part in text.strip("|").split("|")]
         assert before == f"{model['before']:.3f}"
         assert after == f"{model['after']:.3f}"
         assert shift == f"{model['delta']:+.3f}"
         if model["support_ok"]:
             lo, hi = model["interval"]
             assert interval == f"{lo:.1f}–{hi:.1f}"
+            lo, hi = model["paired_shift_interval"]
+            assert paired == f"{lo:.1f}–{hi:.1f}"
         else:
-            assert "Withheld" in interval
+            assert "Withheld" in interval and "Withheld" in paired
             assert f"{model['endpoint_before']:.2f}°C" in README
     assert f"{case['record']['value']:.1f}°C" in README
     assert f"{period['calibration']['gev_grid_max_p']:.2%}" in README

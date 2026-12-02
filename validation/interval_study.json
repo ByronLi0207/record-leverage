@@ -1,0 +1,90 @@
+{
+  "seed": 2026120202,
+  "outer_series_per_scenario": 1200,
+  "annual_blocks": 70,
+  "bootstrap_draws_per_outer_fit": 799,
+  "return_period": 50,
+  "nominal_level": 0.95,
+  "generating_location": 0.0,
+  "generating_scale": 1.0,
+  "scenarios": [
+    {
+      "model": "gumbel",
+      "shape": 0.0,
+      "true_return_level": 3.901938657935834,
+      "support_valid_generating_fits": 1200,
+      "percentile_level_interval": {
+        "attempted": 1200,
+        "displayed": 1200,
+        "valid_target": 1200,
+        "evaluated": 1200,
+        "covered": 1123,
+        "coverage_given_display_and_valid_target": 0.9358333333333333,
+        "covered_per_attempt": 0.9358333333333333,
+        "conditional_mcse": 0.0070739725729580686
+      },
+      "paired_shift_predictive_range": {
+        "attempted": 1200,
+        "displayed": 1200,
+        "valid_target": 1200,
+        "evaluated": 1200,
+        "covered": 1111,
+        "coverage_given_display_and_valid_target": 0.9258333333333333,
+        "covered_per_attempt": 0.9258333333333333,
+        "conditional_mcse": 0.007564498894078744
+      }
+    },
+    {
+      "model": "gev",
+      "shape": -0.3,
+      "true_return_level": 2.2993783828437895,
+      "support_valid_generating_fits": 1151,
+      "percentile_level_interval": {
+        "attempted": 1200,
+        "displayed": 1151,
+        "valid_target": 1200,
+        "evaluated": 1151,
+        "covered": 1093,
+        "coverage_given_display_and_valid_target": 0.9496090356211989,
+        "covered_per_attempt": 0.9108333333333334,
+        "conditional_mcse": 0.006447793087364013
+      },
+      "paired_shift_predictive_range": {
+        "attempted": 1200,
+        "displayed": 1151,
+        "valid_target": 1200,
+        "evaluated": 1151,
+        "covered": 975,
+        "coverage_given_display_and_valid_target": 0.8470894874022589,
+        "covered_per_attempt": 0.8125,
+        "conditional_mcse": 0.01060829666189426
+      }
+    },
+    {
+      "model": "gev",
+      "shape": 0.3,
+      "true_return_level": 7.412890286806366,
+      "support_valid_generating_fits": 1199,
+      "percentile_level_interval": {
+        "attempted": 1200,
+        "displayed": 1199,
+        "valid_target": 1200,
+        "evaluated": 1199,
+        "covered": 1076,
+        "coverage_given_display_and_valid_target": 0.8974145120934112,
+        "covered_per_attempt": 0.8966666666666666,
+        "conditional_mcse": 0.008762538047972465
+      },
+      "paired_shift_predictive_range": {
+        "attempted": 1200,
+        "displayed": 1199,
+        "valid_target": 1200,
+        "evaluated": 1199,
+        "covered": 1072,
+        "coverage_given_display_and_valid_target": 0.8940783986655546,
+        "covered_per_attempt": 0.8933333333333333,
+        "conditional_mcse": 0.008887313056569163
+      }
+    }
+  ]
+}

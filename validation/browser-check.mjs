@@ -103,6 +103,17 @@ try {
   async function metrics(width, height) {
     await command("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   }
+  async function selectPeriod(period, source) {
+    await evaluate((selected) => {
+      const control = document.querySelector("#return-period");
+      control.value = String(selected);
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    }, period);
+    await waitFor(() => evaluate((file) => {
+      const image = document.querySelector("#return-figure");
+      return image.currentSrc.endsWith(`/${file}`) && image.complete && image.naturalWidth > 0;
+    }, source));
+  }
 
   await command("Page.enable");
   await command("Runtime.enable");
@@ -136,7 +147,10 @@ try {
   }
 
   const figures = JSON.parse(await readFile(join(root, "docs", "figure-points.json"), "utf8"));
-  assert.equal(figures["50"].src, "record-leverage.png");
+  assert.equal(figures.readme.src, "record-leverage.png");
+  assert.equal(figures.readme.reference_year, results.reference_year);
+  assert.deepEqual(figures.readme.rows, figures["50"].rows);
+  await checkFigureFile(figures.readme);
   assert.equal(figures.cover.src, "cover.png");
   assert.equal(figures.cover.matched, study.gumbel_50.matched.rate);
   assert.equal(figures.cover.arbitrary, study.gumbel_50.arbitrary_year_reference.rate);
@@ -144,6 +158,22 @@ try {
 
   const defaultPeriod = await evaluate(() => Number(document.querySelector("#return-period").value));
   assert.equal(defaultPeriod, 50);
+  assert.equal(await evaluate(() => document.querySelector("#max-p").textContent),
+               `${(100 * results.periods.find(({ period }) => period === 50).calibration.gev_grid_max_p).toFixed(2)}%`,
+               "The displayed case rank must match README precision");
+  assert.equal(await evaluate(() => document.querySelector("#simulation-intro")), null,
+               "The simulation results belong with the simulation evidence");
+  assert(await evaluate(() => document.querySelector("#wide-grid-study")?.textContent.includes("0 / 6,000")),
+         "The comparison must show default-grid misses beside the known-shape result");
+  assert.deepEqual(await evaluate(() => [...document.querySelectorAll("#wide-grid-study [data-shock]")]
+    .map((row) => [Number(row.dataset.shock), Number(row.lastElementChild.dataset.gridAlerts), Number(row.lastElementChild.dataset.gridTrials)])),
+  study.power_gev_50.map(({ shock, grid_D50 }) => [shock, grid_D50.rejects, grid_D50.attempted]));
+  assert.equal(await evaluate(() => Number(document.querySelector("#plot-year").textContent)), results.reference_year);
+  const controlGap = await evaluate(() => {
+    const top = document.querySelector("#return-figure").getBoundingClientRect().top;
+    return top - document.querySelector(".case-figure .controls").getBoundingClientRect().bottom;
+  });
+  assert(controlGap >= 0 && controlGap <= 10, "The native period control must sit directly above the chart");
   assert.deepEqual(await evaluate(() => [...document.querySelector("#return-period").options].map((option) => Number(option.value))),
                    results.periods.map((entry) => entry.period));
   assert((await evaluate(() => document.querySelector("#case-intro").textContent)).includes(`${results.record.value.toFixed(1)} °C`));
@@ -157,19 +187,14 @@ try {
   const comparisons = [];
   for (const entry of results.periods) {
     const plotted = figures[String(entry.period)];
+    const narrow = figures[`${entry.period}-narrow`];
     await checkFigureFile(plotted);
+    await checkFigureFile(narrow);
+    assert.deepEqual(narrow.rows, plotted.rows);
     assert.deepEqual(plotted.rows, entry.models.map(({ id, before, after, delta, interval, endpoint_before, support_ok }) => ({
       id, before, after, delta, interval, endpoint_before, support_ok,
     })), `Plotted marker positions and intervals differ from the package for period ${entry.period}`);
-    await evaluate((period) => {
-      const control = document.querySelector("#return-period");
-      control.value = String(period);
-      control.dispatchEvent(new Event("change", { bubbles: true }));
-    }, entry.period);
-    await waitFor(() => evaluate(() => {
-      const image = document.querySelector("#return-figure");
-      return image.complete && image.naturalWidth > 0;
-    }));
+    await selectPeriod(entry.period, plotted.src);
     const state = await evaluate((fieldNames) => {
       const image = document.querySelector("#return-figure");
       const box = image.getBoundingClientRect();
@@ -190,6 +215,8 @@ try {
           track: rowState(row),
           interval: row.querySelector("[data-interval]")?.dataset.interval ?? null,
           intervalText: row.querySelector("[data-interval]")?.textContent ?? null,
+          paired: row.querySelector("[data-paired]")?.dataset.paired ?? null,
+          pairedText: row.querySelector("[data-paired]")?.textContent ?? null,
         })),
         points: [...document.querySelectorAll("#shape-table [data-shape]")].map((point) => ({
           shape: Number(point.dataset.shape),
@@ -231,6 +258,8 @@ try {
       }
       assert.deepEqual(row.interval && row.interval.split(",").map(Number), model.interval);
       assert.equal(row.intervalText, model.interval && `[${model.interval.map((x) => x.toFixed(1)).join(", ")}]`);
+      assert.deepEqual(row.paired && row.paired.split(",").map(Number), model.paired_shift_interval);
+      assert.equal(row.pairedText, model.paired_shift_interval && `[${model.paired_shift_interval.map((x) => x.toFixed(1)).join(", ")}]`);
     }
     assert.deepEqual(state.points, entry.calibration.grid_shapes.map((shape, j) => ({
       shape,
@@ -259,6 +288,12 @@ try {
     assert(scrollWidth <= width, `Page overflow at viewport width ${width} (document width ${scrollWidth})`);
     const warningSize = await evaluate(() => parseFloat(getComputedStyle(document.querySelector("#fit-warning")).fontSize));
     assert(warningSize >= 14, `The support warning is too small at ${width}px`);
+    const captionFits = await evaluate(() => {
+      const caption = document.querySelector("#model-caption").getBoundingClientRect();
+      const prose = document.querySelector("#case-intro").getBoundingClientRect();
+      return caption.width <= prose.width;
+    });
+    assert(captionFits, `The interval table caption must stay readable without scrolling at ${width}px`);
     const expandedWidth = await evaluate(() => {
       const disclosures = [...document.querySelectorAll("main details")];
       disclosures.forEach((item) => { item.open = true; });
@@ -269,6 +304,11 @@ try {
     assert(expandedWidth <= width,
            `Expanded validation overflows at viewport width ${width} (document width ${expandedWidth})`);
   }
+  await metrics(390, 1080);
+  for (const entry of results.periods) {
+    await selectPeriod(entry.period, figures[`${entry.period}-narrow`].src);
+    assert.equal(await evaluate(() => document.querySelector("#return-figure").naturalWidth), 700);
+  }
   assert.deepEqual(pageErrors, []);
 
   const emitted = join(root, "validation", "browser-check.json");
@@ -277,12 +317,13 @@ try {
     input: "validation/case.json and validation/study_summary.json",
     checks: [
       "Local data equal independently loaded package outputs",
-      "Model values, readable support warnings, rounded intervals, and plotted marker positions",
+      "Model values, support warnings, paired shift ranges, rounded intervals, and plotted marker positions",
       "Station-source sensitivity at each selected period",
-      "Shape-grid and adjusted p-values",
+      "Shape-grid and adjusted p-values at consistent precision, default-grid shock counts",
       "Study headline rates",
       "README chart data and local page anchors",
-      "Single period selector, keyboard activation and responsive width",
+      "Adjacent period selector, keyboard activation and separate narrow plots",
+      "Interval table caption fits the prose column at all viewports",
       "No page runtime errors",
     ],
     comparisons,

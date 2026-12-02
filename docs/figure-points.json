@@ -8,8 +8,8 @@
         "after": 41.06688188180325,
         "delta": 0.518522592571999,
         "interval": [
-          40.4937616942885,
-          42.737621741708935
+          40.48256234180803,
+          42.78586999902325
         ],
         "endpoint_before": null,
         "support_ok": true
@@ -37,21 +37,74 @@
       },
       {
         "id": "gev-trend",
-        "before": 42.541292347408195,
-        "after": 40.72802157234991,
-        "delta": 1.8132707750582875,
+        "before": 42.54129327608653,
+        "after": 40.72802206954347,
+        "delta": 1.813271206543054,
         "interval": [
-          41.05891215375864,
-          43.72677029784551
+          41.05891232580578,
+          43.726762295881805
         ],
-        "endpoint_before": 52.02452492887629,
+        "endpoint_before": 52.024526375803134,
         "support_ok": true
       }
     ],
-    "sha256": "8f74f6d55279cbde3f3d2f4755be0c55698f54e2be728a557c068b7d6e24b398"
+    "reference_year": 2021,
+    "sha256": "6f0351804b277ff4c0722c92e3e573d88f80ffea1ced2b2f85ec05ff94b1519b"
+  },
+  "20-narrow": {
+    "src": "record-leverage-20-narrow.png",
+    "rows": [
+      {
+        "id": "gumbel-lmom",
+        "before": 41.585404474375245,
+        "after": 41.06688188180325,
+        "delta": 0.518522592571999,
+        "interval": [
+          40.48256234180803,
+          42.78586999902325
+        ],
+        "endpoint_before": null,
+        "support_ok": true
+      },
+      {
+        "id": "gev-lmom",
+        "before": 41.01453849598295,
+        "after": 40.22123034989674,
+        "delta": 0.7933081460861998,
+        "interval": null,
+        "endpoint_before": 44.21667211978115,
+        "support_ok": false
+      },
+      {
+        "id": "gev-mle",
+        "before": 41.83923110034716,
+        "after": 40.19936715242862,
+        "delta": 1.6398639479185424,
+        "interval": [
+          40.54999375307362,
+          42.824684331193396
+        ],
+        "endpoint_before": 54.00654424699628,
+        "support_ok": true
+      },
+      {
+        "id": "gev-trend",
+        "before": 42.54129327608653,
+        "after": 40.72802206954347,
+        "delta": 1.813271206543054,
+        "interval": [
+          41.05891232580578,
+          43.726762295881805
+        ],
+        "endpoint_before": 52.024526375803134,
+        "support_ok": true
+      }
+    ],
+    "reference_year": 2021,
+    "sha256": "c09d5df34caa6d0b202c6964d37ca32233c386b0e748fbc5d004ae19e029396a"
   },
   "50": {
-    "src": "record-leverage.png",
+    "src": "record-leverage-50.png",
     "rows": [
       {
         "id": "gumbel-lmom",
@@ -59,8 +112,8 @@
         "after": 42.423537240460256,
         "delta": 0.666365685784335,
         "interval": [
-          41.70918275565859,
-          44.53138499160045
+          41.701840421247425,
+          44.611204618351046
         ],
         "endpoint_before": null,
         "support_ok": true
@@ -88,18 +141,123 @@
       },
       {
         "id": "gev-trend",
-        "before": 43.68290808117525,
-        "after": 41.073775722285035,
-        "delta": 2.609132358890212,
+        "before": 43.68290942435796,
+        "after": 41.07377588821606,
+        "delta": 2.609133536141902,
         "interval": [
-          41.8071302228349,
-          45.311589491351015
+          41.80712950317951,
+          45.31158994304567
         ],
-        "endpoint_before": 52.02452492887629,
+        "endpoint_before": 52.024526375803134,
         "support_ok": true
       }
     ],
-    "sha256": "db756f5ac99431e4035a36c8761dc4e80ef939b11897cb2aa140344221d52e29"
+    "reference_year": 2021,
+    "sha256": "eb135cf9e8a037aab1eb1b0db36bef2b83e8ef2419cd8adf65b656cacc411f15"
+  },
+  "50-narrow": {
+    "src": "record-leverage-50-narrow.png",
+    "rows": [
+      {
+        "id": "gumbel-lmom",
+        "before": 43.08990292624459,
+        "after": 42.423537240460256,
+        "delta": 0.666365685784335,
+        "interval": [
+          41.701840421247425,
+          44.611204618351046
+        ],
+        "endpoint_before": null,
+        "support_ok": true
+      },
+      {
+        "id": "gev-lmom",
+        "before": 41.733360243121666,
+        "after": 40.59676801924766,
+        "delta": 1.1365922238740036,
+        "interval": null,
+        "endpoint_before": 44.21667211978115,
+        "support_ok": false
+      },
+      {
+        "id": "gev-mle",
+        "before": 43.08400293689084,
+        "after": 40.56170581785779,
+        "delta": 2.522297119033046,
+        "interval": [
+          41.28332617996477,
+          44.619742502554594
+        ],
+        "endpoint_before": 54.00654424699628,
+        "support_ok": true
+      },
+      {
+        "id": "gev-trend",
+        "before": 43.68290942435796,
+        "after": 41.07377588821606,
+        "delta": 2.609133536141902,
+        "interval": [
+          41.80712950317951,
+          45.31158994304567
+        ],
+        "endpoint_before": 52.024526375803134,
+        "support_ok": true
+      }
+    ],
+    "reference_year": 2021,
+    "sha256": "62d897edf788fecb2af872dd9d3733e2e9d06841daaba457980a85c336442dd0"
+  },
+  "readme": {
+    "src": "record-leverage.png",
+    "rows": [
+      {
+        "id": "gumbel-lmom",
+        "before": 43.08990292624459,
+        "after": 42.423537240460256,
+        "delta": 0.666365685784335,
+        "interval": [
+          41.701840421247425,
+          44.611204618351046
+        ],
+        "endpoint_before": null,
+        "support_ok": true
+      },
+      {
+        "id": "gev-lmom",
+        "before": 41.733360243121666,
+        "after": 40.59676801924766,
+        "delta": 1.1365922238740036,
+        "interval": null,
+        "endpoint_before": 44.21667211978115,
+        "support_ok": false
+      },
+      {
+        "id": "gev-mle",
+        "before": 43.08400293689084,
+        "after": 40.56170581785779,
+        "delta": 2.522297119033046,
+        "interval": [
+          41.28332617996477,
+          44.619742502554594
+        ],
+        "endpoint_before": 54.00654424699628,
+        "support_ok": true
+      },
+      {
+        "id": "gev-trend",
+        "before": 43.68290942435796,
+        "after": 41.07377588821606,
+        "delta": 2.609133536141902,
+        "interval": [
+          41.80712950317951,
+          45.31158994304567
+        ],
+        "endpoint_before": 52.024526375803134,
+        "support_ok": true
+      }
+    ],
+    "reference_year": 2021,
+    "sha256": "e996d28f972b72ea37407151bbb577c5ee9d476531f80de1ec73113cb64ddc9a"
   },
   "100": {
     "src": "record-leverage-100.png",
@@ -110,8 +268,8 @@
         "after": 43.4401595214952,
         "delta": 0.7771532794776762,
         "interval": [
-          42.61229240238467,
-          45.88510543155018
+          42.604113745329904,
+          45.97950335647639
         ],
         "endpoint_before": null,
         "support_ok": true
@@ -139,23 +297,76 @@
       },
       {
         "id": "gev-trend",
-        "before": 44.447367569894894,
-        "after": 41.24921277451307,
-        "delta": 3.1981547953818206,
+        "before": 44.4473691622654,
+        "after": 41.24921272583057,
+        "delta": 3.1981564364348367,
         "interval": [
-          42.210585921396,
-          46.56780515320143
+          42.2105862437762,
+          46.567804321918445
         ],
-        "endpoint_before": 52.02452492887629,
+        "endpoint_before": 52.024526375803134,
         "support_ok": true
       }
     ],
-    "sha256": "e792df5f68f3232f298de0cab23ef87b110348f3b82926f4972b5523a4a570ba"
+    "reference_year": 2021,
+    "sha256": "01947641ffd5b35095a005ea1405e2063571ffda07b2fc3c49d33a33fa1aab39"
+  },
+  "100-narrow": {
+    "src": "record-leverage-100-narrow.png",
+    "rows": [
+      {
+        "id": "gumbel-lmom",
+        "before": 44.21731280097288,
+        "after": 43.4401595214952,
+        "delta": 0.7771532794776762,
+        "interval": [
+          42.604113745329904,
+          45.97950335647639
+        ],
+        "endpoint_before": null,
+        "support_ok": true
+      },
+      {
+        "id": "gev-lmom",
+        "before": 42.16411209001305,
+        "after": 40.79017286040317,
+        "delta": 1.3739392296098796,
+        "interval": null,
+        "endpoint_before": 44.21667211978115,
+        "support_ok": false
+      },
+      {
+        "id": "gev-mle",
+        "before": 43.932578149140056,
+        "after": 40.74666669912518,
+        "delta": 3.1859114500148795,
+        "interval": [
+          41.71097808950089,
+          46.0954858137928
+        ],
+        "endpoint_before": 54.00654424699628,
+        "support_ok": true
+      },
+      {
+        "id": "gev-trend",
+        "before": 44.4473691622654,
+        "after": 41.24921272583057,
+        "delta": 3.1981564364348367,
+        "interval": [
+          42.2105862437762,
+          46.567804321918445
+        ],
+        "endpoint_before": 52.024526375803134,
+        "support_ok": true
+      }
+    ],
+    "reference_year": 2021,
+    "sha256": "9f229aa91320cf22de0b2adb30cf9617bc559e818113a9beb5b63e9a9e34193a"
   },
   "cover": {
     "src": "cover.png",
     "matched": 0.048666666666666664,
     "arbitrary": 0.9955,
-    "sha256": "bc525abe5a992c24ff931beea1acc9b8e309e61bbada89e8d580f6624c73ede0"
+    "sha256": "5b53914c000a01bec69706b8b5f9644a8e12b5b67e34b7a0f17ffc8450913d05"
   }
 }

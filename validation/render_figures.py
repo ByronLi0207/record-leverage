@@ -6,7 +6,8 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from figure_style import COLORS, SANS, finish, new_figure
+from figure_style import COLORS, SANS, finish, new_figure, style_axes
+import matplotlib.pyplot as plt
 from matplotlib.ticker import PercentFormatter
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +19,7 @@ def load_result(name: str) -> dict:
     return json.loads((ROOT / "validation" / name).read_text(encoding="utf-8"))
 
 
-def render_period(case: dict, period: dict) -> dict:
+def render_period(case: dict, period: dict, *, variant: str) -> dict:
     years = int(period["period"])
     models = period["models"]
     minimum = min(row["delta"] for row in models)
@@ -26,36 +27,55 @@ def render_period(case: dict, period: dict) -> dict:
     record = case["record"]
     title = (f"Including the {record['year']} record raised the {years}-year "
              f"heat return levels by {minimum:.3f}°C to {maximum:.3f}°C.")
-    subtitle = (f"Fitted summer maximum (°C) from {case['complete_summers']} complete "
-                f"{case['station']} summers, {case['years'][0]}–{case['years'][1]}")
-    fig, ax = new_figure(title, subtitle, height_px=1000, title_chars=63)
-    pos = ax.get_position()
-    ax.set_position([0.305, 0.179, 0.53, pos.y1 - 0.179])
+    standalone = variant == "readme"
+    narrow = variant == "narrow"
+    if standalone:
+        subtitle = (f"{case['complete_summers']} complete {case['station']} summers, "
+                    f"{case['years'][0]}–{case['years'][1]}. Trend evaluated in {case['reference_year']}.")
+        fig, ax = new_figure(title, subtitle, height_px=1000, title_chars=63)
+        pos = ax.get_position()
+        ax.set_position([0.305, 0.179, 0.53, pos.y1 - 0.179])
+    else:
+        width, height = (700, 650) if narrow else (1200, 575)
+        fig = plt.figure(figsize=(width / 160, height / 160), dpi=160, facecolor="white")
+        ax = fig.add_axes([0.045, 0.09, 0.90, 0.88] if narrow else [0.275, 0.12, 0.58, 0.83])
+        style_axes(ax, 1.23 if narrow else 1.0)
 
     axis_color = COLORS["ink"]
     full_color = COLORS["main"]
     empty_color = COLORS["dek"]
     interval_color = COLORS["neutral"]
-    label_style = {"family": SANS, "color": axis_color, "fontsize": 10.4}
+    font_size = 12.7 if narrow else 10.4
+    label_x = 0 if narrow else -0.43
+    delta_x = 1 if narrow else 1.16
+    header_y = 5.15 if narrow else 3.69
+    label_style = {"family": SANS, "color": axis_color, "fontsize": font_size}
+    if narrow:
+        label_style["bbox"] = {"facecolor": "white", "edgecolor": "none", "pad": 0.8}
 
     x = float(record["value"])
     ax.axvline(x, color=COLORS["muted"], linestyle=(0, (3, 3)), linewidth=1)
-    ax.annotate(f"{record['year']} record · {x:g}°C", (x, 3.69),
+    ax.annotate(f"{record['year']} record · {x:g}°C", (x, header_y),
                 xytext=(-4, 0), textcoords="offset points", ha="right", va="center",
-                color=COLORS["dek"], family=SANS, fontsize=9.3)
-    ax.text(1.16, 3.69, "Shift", transform=ax.get_yaxis_transform(),
-            ha="right", va="center", family=SANS, color=COLORS["dek"], fontsize=9.3)
+                color=COLORS["dek"], family=SANS, fontsize=font_size - 1)
+    if not narrow:
+        ax.text(delta_x, header_y, "Shift", transform=ax.get_yaxis_transform(),
+                ha="right", va="center", family=SANS, color=COLORS["dek"], fontsize=font_size - 1)
 
     plotted = []
     for i, row in enumerate(models):
-        y = len(models) - i - 1
+        y = (len(models) - i - 1) * (1.42 if narrow else 1)
+        label_y = y + 0.5 if narrow else y
         before, after = row["before"], row["after"]
         supported = row["support_ok"]
-        ax.text(-0.43, y, row["label"].replace(" · ", ", "),
+        label = row["label"].replace(" · ", ", ")
+        if not supported and not standalone:
+            label += "*"
+        ax.text(label_x, label_y, label,
                 transform=ax.get_yaxis_transform(), ha="left",
-                va="bottom" if not supported else "center", **label_style)
-        if not supported:
-            ax.text(-0.43, y - 0.08, f"Record outside support · endpoint {row['endpoint_before']:.2f}°C",
+                va="bottom" if not supported and standalone else "center", **label_style)
+        if not supported and standalone:
+            ax.text(label_x, y - 0.08, f"Record outside support · endpoint {row['endpoint_before']:.2f}°C",
                     transform=ax.get_yaxis_transform(), ha="left", va="top",
                     family=SANS, color=COLORS["contrast"], fontsize=7.4)
 
@@ -69,11 +89,14 @@ def render_period(case: dict, period: dict) -> dict:
         without, = ax.plot(after, y, "o", color=empty_color, markerfacecolor="white",
                            markersize=6, markeredgewidth=1, zorder=4)
         with_record, = ax.plot(before, y, "o", color=full_color, markersize=6, zorder=4)
-        ax.annotate(f"{after:.3f}", (after, y), xytext=(-7, 6), textcoords="offset points",
-                    ha="right", va="bottom", family=SANS, color=COLORS["dek"], fontsize=9.4)
-        ax.annotate(f"{before:.3f}", (before, y), xytext=(7, 6), textcoords="offset points",
-                    ha="left", va="bottom", family=SANS, color=full_color, fontsize=9.4)
-        ax.text(1.16, y, f"{row['delta']:+.3f}°C", transform=ax.get_yaxis_transform(),
+        decimals = 2 if narrow else 3
+        label_offset = -6 if narrow else 6
+        label_alignment = "top" if narrow else "bottom"
+        ax.annotate(f"{after:.{decimals}f}", (after, y), xytext=(-7, label_offset), textcoords="offset points",
+                    ha="right", va=label_alignment, family=SANS, color=COLORS["dek"], fontsize=font_size - 1)
+        ax.annotate(f"{before:.{decimals}f}", (before, y), xytext=(7, label_offset), textcoords="offset points",
+                    ha="left", va=label_alignment, family=SANS, color=full_color, fontsize=font_size - 1)
+        ax.text(delta_x, label_y, f"{row['delta']:+.3f}°C", transform=ax.get_yaxis_transform(),
                 ha="right", va="center", **label_style)
 
         plotted.append({
@@ -87,15 +110,20 @@ def render_period(case: dict, period: dict) -> dict:
         })
 
     ax.set_xlim(39, 48)
-    ax.set_ylim(-0.42, 3.97)
+    ax.set_ylim((-0.55, 5.4) if narrow else (-0.42, 3.97))
     ax.set_yticks([])
     ax.set_xticks([40, 42, 44, 46, 48], labels=["40", "42", "44", "46", "48°C"])
     source = "validation/case.json · Environment and Climate Change Canada, CanHomT V3.1"
-    src = "record-leverage.png" if years == 50 else f"record-leverage-{years}.png"
-    finish(fig,
-           note="Open dot: record withheld. Blue dot: all summers. Grey bar: 95% full-fit bootstrap interval.",
-           source=source, credit=CREDIT, path=DOCS / src)
-    return {"src": src, "rows": plotted}
+    suffix = "-narrow" if narrow else ""
+    src = "record-leverage.png" if standalone else f"record-leverage-{years}{suffix}.png"
+    if standalone:
+        finish(fig,
+               note="Open dot: record withheld. Blue dot: all summers. Grey bar: 95% full-fit bootstrap interval.",
+               source=source, credit=CREDIT, path=DOCS / src)
+    else:
+        fig.savefig(DOCS / src, dpi=fig.dpi, facecolor="white")
+        plt.close(fig)
+    return {"src": src, "rows": plotted, "reference_year": case["reference_year"]}
 
 
 def render_cover(study: dict) -> dict:
@@ -104,25 +132,25 @@ def render_cover(study: dict) -> dict:
     arbitrary = experiment["arbitrary_year_reference"]["rate"]
     nominal = study["settings"]["alpha"]
     trials = experiment["matched"]["attempted"]
-    title = f"Arbitrary-year calibration raised false alerts from {matched:.2%} to {arbitrary:.2%}."
-    subtitle = f"Share of {trials:,} stationary Gumbel evaluations flagged"
-    fig, ax = new_figure(title, subtitle, title_chars=55)
+    title = f"The mismatched reference raised false alerts from {matched:.2%} to {arbitrary:.2%}."
+    subtitle = f"50-year deletion diagnostic in {trials:,} stationary Gumbel evaluations per fixed reference"
+    fig, ax = new_figure(title, subtitle, title_chars=53, subtitle_chars=89)
     pos = ax.get_position()
     ax.set_position([0.31, pos.y0, 0.56, pos.height])
 
-    centers = [0.66, 0.07]
+    centers = [0.54, 0.08]
     bars = ax.barh(centers, [matched, arbitrary], height=0.34,
                    color=[COLORS["neutral"], COLORS["main"]])
     for bar in bars:
         x = bar.get_width()
         y = bar.get_y() + bar.get_height() / 2
         ax.text(max(x, nominal) + 0.018, y, f"{x:.2%}", ha="left", va="center",
-                family=SANS, color=COLORS["ink"], fontsize=11.5)
+                family=SANS, color=COLORS["ink"], fontsize=13.4)
     ax.axvline(nominal, color=COLORS["ink"], linewidth=1)
     ax.text(nominal + 0.015, 1.15, f"Nominal level, {nominal:.0%}",
             family=SANS, color=COLORS["ink"], fontsize=9.8, va="center")
-    ax.set_yticks(centers, labels=["Reselect the hottest summer", "Delete an arbitrary summer"])
-    ax.tick_params(axis="y", labelsize=10.8, colors=COLORS["ink"], pad=8)
+    ax.set_yticks(centers, labels=["Reselect the hottest summer", "Withhold an arbitrary summer"])
+    ax.tick_params(axis="y", labelsize=12.0, colors=COLORS["ink"], pad=8)
     for label in ax.get_yticklabels():
         label.set_family(SANS)
     ax.set_xlim(0, 1.12)
@@ -139,14 +167,19 @@ def render_cover(study: dict) -> dict:
 
 def main() -> None:
     case = load_result("case.json")
-    figures = {str(int(period["period"])): render_period(case, period)
-               for period in case["periods"]}
+    figures = {}
+    for period in case["periods"]:
+        key = str(int(period["period"]))
+        figures[key] = render_period(case, period, variant="embedded")
+        figures[f"{key}-narrow"] = render_period(case, period, variant="narrow")
+        if period["period"] == 50:
+            figures["readme"] = render_period(case, period, variant="readme")
     figures["cover"] = render_cover(load_result("study_summary.json"))
     for figure in figures.values():
         figure["sha256"] = sha256((DOCS / figure["src"]).read_bytes()).hexdigest()
     manifest = json.dumps(figures, indent=2, allow_nan=False) + "\n"
     (DOCS / "figure-points.json").write_text(manifest, encoding="utf-8")
-    print("Wrote three return-level figures, the study cover, and plotted values.")
+    print("Wrote responsive return-level figures, the README figure, the cover, and plotted values.")
 
 
 if __name__ == "__main__":

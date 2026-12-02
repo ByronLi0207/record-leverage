@@ -6,7 +6,6 @@ sign convention from scipy.stats.genextreme's shape argument.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from fractions import Fraction
 import math
 
 import numpy as np
@@ -351,18 +350,39 @@ def _likelihood(
     return float(loss), gradient
 
 
-def _is_exactly_affine(values: FloatArray, times: FloatArray) -> bool:
-    # Compare the encoded inputs exactly so representable residuals are kept.
-    first, last = int(np.argmin(times)), int(np.argmax(times))
-    time_origin = Fraction(float(times[first]))
-    value_origin = Fraction(float(values[first]))
-    slope = (Fraction(float(values[last])) - value_origin) / (
-        Fraction(float(times[last])) - time_origin
-    )
-    return all(
-        Fraction(float(value)) - value_origin == slope * (Fraction(float(time)) - time_origin)
-        for value, time in zip(values, times)
-    )
+def _integer_coordinates(values: FloatArray) -> list[int]:
+    # Binary64 denominators are powers of two, so a common denominator
+    # preserves the encoded coordinates exactly, including one-ULP residuals.
+    ratios = [float(value).as_integer_ratio() for value in values]
+    denominator = max(divisor for _, divisor in ratios)
+    return [numerator * (denominator // divisor) for numerator, divisor in ratios]
+
+
+def _lower_support_contacts(values: FloatArray, times: FloatArray) -> int:
+    """Count the most observations on any affine line below every value."""
+    lowest: dict[int, tuple[int, int]] = {}
+    for time, value in zip(_integer_coordinates(times), _integer_coordinates(values)):
+        current = lowest.get(time)
+        if current is None or value < current[0]:
+            lowest[time] = (value, 1)
+        elif value == current[0]:
+            lowest[time] = (value, current[1] + 1)
+
+    def turn(a: tuple[int, int, int], b: tuple[int, int, int], c: tuple[int, int, int]) -> int:
+        return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+
+    hull: list[tuple[int, int, int]] = []
+    for time in sorted(lowest):
+        point = (time, *lowest[time])
+        # Keep collinear points so each hull edge retains its full count.
+        while len(hull) >= 2 and turn(hull[-2], hull[-1], point) < 0:
+            hull.pop()
+        hull.append(point)
+    contacts = largest = hull[0][2] + hull[1][2]
+    for a, b, c in zip(hull, hull[1:], hull[2:]):
+        contacts = contacts + c[2] if turn(a, b, c) == 0 else b[2] + c[2]
+        largest = max(largest, contacts)
+    return largest
 
 
 def fit_mle(
@@ -374,13 +394,13 @@ def fit_mle(
 ) -> Fit:
     """Fit a support-constrained GEV with shape bounded to [-0.5, 0.5].
 
-    The optional time covariate is kept in caller units, and a constant
-    scale and shape are used with or without a linear location trend.
+    The optional time covariate is centered and scaled internally. The fit
+    reports location at the caller's time zero and slope in the caller's units.
     Supplying shape fixes it within the same bounds for likelihood profiling.
     A supplied feasible warm start is tried first for repeated fits.
     Cold fits compare deterministic starts at zero and both shape signs.
-    A perfectly linear trend has unbounded likelihood and raises ValueError.
-    A fit at the numerical scale floor also raises ValueError.
+    A perfectly linear trend and scale collapse along a lower supporting line
+    at positive shape raise ValueError. So does a fit at the numerical scale floor.
     """
     values = np.asarray(values, dtype=float)
     if (
@@ -390,6 +410,8 @@ def fit_mle(
         raise ValueError("Provide at least three finite values with nonzero variation.")
     if shape is not None and not _MLE_BOUNDS[0] <= shape <= _MLE_BOUNDS[1]:
         raise ValueError("A fixed shape must lie in [-0.5, 0.5].")
+    shape_bounds = _MLE_BOUNDS if shape is None else (shape, shape)
+    scaled_times = None
     if times is not None:
         times = np.asarray(times, dtype=float)
         if (
@@ -397,8 +419,15 @@ def fit_mle(
             or np.min(times) == np.max(times)
         ):
             raise ValueError("Provide finite, nonconstant times matching the values.")
-        if _is_exactly_affine(values, times):
+        contacts = _lower_support_contacts(values, times)
+        if contacts == values.size:
             raise ValueError("GEV likelihood is unbounded for a perfectly linear trend.")
+    else:
+        contacts = int(np.count_nonzero(values == values.min()))
+    # At shape ξ > 0, k contacts contribute -k log(scale), while observations
+    # strictly above the line contribute (n-k) log(scale)/ξ as scale vanishes.
+    if shape_bounds[1] > (values.size - contacts) / contacts:
+        raise ValueError("GEV likelihood is unbounded at positive shape along a lower supporting line.")
 
     center = float(np.median(values))
     span = float(np.max(np.abs(values - center)))
@@ -409,27 +438,29 @@ def fit_mle(
     slope = 0.0
     residual = sample
     if times is not None:
-        centered_time = times - np.mean(times)
+        time_origin = float(times.min()) / 2 + float(times.max()) / 2
+        time_span = float(np.max(np.abs(times - time_origin)))
+        scaled_times = (times - time_origin) / time_span
+        centered_time = scaled_times - np.mean(scaled_times)
         slope = float(
             np.dot(centered_time, sample) / np.dot(centered_time, centered_time)
         )
-        residual = sample - slope * times
+        residual = sample - slope * scaled_times
     try:
         start_fit = fit_lmom(residual, "gumbel")
     except ValueError:
         # Scaling and subtraction can round tiny residual differences to zero.
         start_fit = Fit(float(np.mean(residual)), 0.1, 0.0)
-    shape_bounds = _MLE_BOUNDS if shape is None else (shape, shape)
     bounds = [(None, None), _MLE_LOG_SCALE_BOUNDS, shape_bounds]
     log_scale_min, log_scale_max = _MLE_LOG_SCALE_BOUNDS
     if times is not None:
         bounds.append((None, None))
 
     def support_constraint(params: FloatArray) -> FloatArray:
-        return _model_terms(params, sample, times)[2] - _MLE_SUPPORT_MARGIN
+        return _model_terms(params, sample, scaled_times)[2] - _MLE_SUPPORT_MARGIN
 
     def support_jacobian(params: FloatArray) -> FloatArray:
-        return _model_terms(params, sample, times)[3]
+        return _model_terms(params, sample, scaled_times)[3]
 
     constraint = {
         "type": "ineq",
@@ -440,9 +471,9 @@ def fit_mle(
     def optimize(start: FloatArray) -> tuple[float, Fit, bool] | None:
         if np.any(support_constraint(start) <= 0):
             return None
-        initial_loss, _ = _likelihood(start, sample, times)
+        initial_loss, _ = _likelihood(start, sample, scaled_times)
         result = minimize(
-            _likelihood, start, args=(sample, times), jac=True,
+            _likelihood, start, args=(sample, scaled_times), jac=True,
             method="SLSQP", bounds=bounds, constraints=[constraint],
             options={"ftol": 1e-11, "maxiter": 120},
         )
@@ -453,12 +484,15 @@ def fit_mle(
         ):
             return None
         location, log_scale, fitted_shape = result.x[:3]
-        fitted = Fit(
-            float(center + span * location),
-            span * math.exp(log_scale),
-            float(fitted_shape),
-            float(span * result.x[3]) if times is not None else 0.0,
-        )
+        fitted_location = center + span * float(location)
+        fitted_slope = 0.0
+        if times is not None:
+            fitted_slope = span * float(result.x[3]) / time_span
+            fitted_location -= fitted_slope * time_origin
+        try:
+            fitted = Fit(fitted_location, span * math.exp(log_scale), float(fitted_shape), fitted_slope)
+        except ValueError:
+            return None
         if not math.isfinite(gev_log_likelihood(fitted, values, times)):
             return None
         at_scale_floor = log_scale <= log_scale_min + 1e-8
@@ -467,16 +501,20 @@ def fit_mle(
     successes = []
     if warm_start is not None:
         warm_shape = warm_start.shape if shape is None else shape
+        warm_location = warm_start.location
+        if times is not None:
+            warm_location += warm_start.slope * time_origin
         warm = [
-            (warm_start.location - center) / span,
+            (warm_location - center) / span,
             math.log(warm_start.scale) - math.log(span),
             warm_shape,
         ]
         if times is not None:
-            warm.append(warm_start.slope / span)
+            warm.append(warm_start.slope * time_span / span)
         if (
             log_scale_min <= warm[1] <= log_scale_max
             and _MLE_BOUNDS[0] <= warm[2] <= _MLE_BOUNDS[1]
+            and all(map(math.isfinite, warm))
         ):
             candidate = optimize(np.asarray(warm, dtype=float))
             if candidate is not None:

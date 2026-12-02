@@ -1,7 +1,9 @@
 """Numerical, algebraic, and support checks for the diagnostic."""
 from __future__ import annotations
 
+import csv
 import math
+from pathlib import Path
 
 from record_leverage.core import (
     Fit,
@@ -208,3 +210,51 @@ def test_nearly_linear_trend_cannot_report_the_numerical_scale_floor() -> None:
     sample[4] = np.nextafter(sample[4], math.inf)
     with pytest.raises(ValueError, match="numerical scale floor"):
         fit_mle(sample, times, shape=0.0)
+
+
+@pytest.mark.parametrize("shape", [None, 0.5])
+@pytest.mark.parametrize("with_times", [False, True])
+def test_mle_rejects_unbounded_positive_shape_with_multiple_lower_contacts(
+    shape: float | None, with_times: bool,
+) -> None:
+    sample = np.array([0.0] * 5 + [0.1] * 2)
+    times = np.arange(len(sample)) if with_times else None
+    small_scale = gev_log_likelihood(Fit(0.0, 1e-40, 0.5), sample, times)
+    large_scale = gev_log_likelihood(Fit(0.0, 1e-5, 0.5), sample, times)
+    assert small_scale > large_scale + 80
+    with pytest.raises(ValueError, match="unbounded.*lower supporting"):
+        fit_mle(sample, times, shape=shape)
+    assert fit_mle(sample, times, shape=0.0).scale > 0
+
+
+def test_trend_collapse_can_follow_a_sloping_lower_line_with_repeated_times() -> None:
+    times = np.array([0.0, 0.0, 2.0, 2.0, 4.0, 5.0, 5.0])
+    sample = 2 * times + np.array([0.0] * 5 + [0.125] * 2)
+    with pytest.raises(ValueError, match="unbounded.*lower supporting"):
+        fit_mle(sample, times)
+
+
+@pytest.mark.parametrize(("offset", "multiplier"), [(1e6, 1.0), (0.0, 315576000.0)])
+def test_kamloops_trend_preserves_predictions_under_time_origin_and_unit_changes(
+    offset: float, multiplier: float,
+) -> None:
+    path = Path(__file__).resolve().parents[1] / "validation/kamloops-summer-maxima.csv"
+    with path.open(encoding="utf-8", newline="") as file:
+        rows = [row for row in csv.DictReader(file) if row["complete_summer"] == "TRUE"]
+    sample = np.array([float(row["maximum_c"]) for row in rows])
+    times = (np.array([int(row["year"]) for row in rows]) - 2021) / 10
+    baseline = fit_mle(sample, times)
+    adjusted_times = offset + multiplier * times
+    changed = fit_mle(sample, adjusted_times)
+    assert changed.slope * multiplier == pytest.approx(baseline.slope, abs=3e-6)
+    assert changed.return_level(50, offset) == pytest.approx(baseline.return_level(50), abs=3e-6)
+    assert gev_log_likelihood(changed, sample, adjusted_times) == pytest.approx(
+        gev_log_likelihood(baseline, sample, times), abs=1e-8
+    )
+    assert all(changed.support_contains(float(x), float(t)) for x, t in zip(sample, adjusted_times))
+    warm_start = Fit(
+        baseline.location - baseline.slope * offset / multiplier,
+        baseline.scale, baseline.shape, baseline.slope / multiplier,
+    )
+    refit = fit_mle(sample, adjusted_times, warm_start=warm_start)
+    assert refit.return_level(50, offset) == pytest.approx(baseline.return_level(50), abs=3e-6)

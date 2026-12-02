@@ -1,0 +1,36 @@
+/* Responsive case figure and validation tables. */
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 16px;
+  transform: translateY(-150%);
+  padding: 2px 8px;
+  background: #fff;
+}
+.skip-link:focus { transform: none; }
+.case-figure .controls { max-width: 720px; margin: 0 auto 4px; }
+.case-figure picture, .case-figure img { display: block; width: 100%; height: auto; }
+.case-figure :is(.readout, .figure-warning, figcaption) { max-width: 720px; margin: 8px auto 0; }
+.figure-warning { color: #8f3834; font-size: 15px; }
+.table-scroll { overflow-x: auto; }
+.table-scroll:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.table-note { color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+.table-hint { display: none; }
+.return-values { width: 100%; }
+.return-values tbody th { font-weight: 500; }
+.return-values td:not(:first-child) { white-space: nowrap; }
+.model-status { display: block; margin-top: 2px; color: #9b3f3b; font-size: 13px; font-weight: 400; }
+.formula { padding-inline: 1em; overflow-wrap: anywhere; }
+details { margin: 16px 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: 8px; }
+
+@media (max-width: 600px) {
+  .topbar div { flex-wrap: wrap; row-gap: 4px; column-gap: 16px; }
+  .topbar .name { flex-basis: 100%; }
+  main { padding-top: 20px; }
+  .table-scroll :is(th, td) { padding-right: 9px; }
+  .table-hint { display: block; }
+  .return-values th[scope="row"] { min-width: 126px; }
+  .return-values tr > :first-child { position: sticky; left: 0; background: #fff; }
+}

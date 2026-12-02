@@ -384,9 +384,12 @@ def compact_summary(
                             model="gev", reference="known_shape", statistic=key, **shock_key)
             for key in ("D50", "max", "gap")
         }
+        grid = select_one(rates, scenario=scenario, generating_shape=STRESS_SHAPE,
+                          model="gev", reference="grid_envelope", statistic="D50", **shock_key)
         power.append({
             "shock": shock,
             "record_selected_rate": comparison["D50"]["shocked_block_selected_rate"],
+            "grid_D50": {key: grid[key] for key in keys},
             **{key: row["rate"] for key, row in comparison.items()},
             **{key + "_mcse": row["mcse"] for key, row in comparison.items()},
         })

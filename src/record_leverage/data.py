@@ -25,6 +25,12 @@ class Summer:
     maximum_source_climate_id: str = ""
 
 
+@dataclass(frozen=True)
+class SampleRow:
+    value: float
+    line: int
+
+
 def verify_station_member(source: Path, manifest: Path) -> bytes:
     """Decompress a station member and compare its bytes with the published snapshot pin."""
     expected = json.loads(manifest.read_text(encoding="utf-8"))["member_sha256"]
@@ -92,28 +98,42 @@ def write_maxima(path: Path, summers: list[Summer]) -> None:
 
 def read_sample(path: Path, column: str) -> list[float]:
     """Read a named numeric column, respecting an optional completeness flag."""
+    return [row.value for row in read_sample_rows(path, column)]
+
+
+def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
+    """Read retained maxima and their one-based starting lines in the source CSV."""
     with path.open(newline="", encoding="utf-8-sig") as stream:
-        reader = csv.DictReader(stream)
-        if reader.fieldnames is None or column not in reader.fieldnames:
+        reader = csv.reader(stream)
+        header = next(reader, [])
+        positions = {}
+        for position, name in enumerate(header):
+            if name in positions:
+                raise ValueError(f"duplicate CSV column {name!r}")
+            positions[name] = position
+        if column not in positions:
             raise ValueError(f"CSV does not contain column {column!r}")
-        has_completeness = "complete_summer" in reader.fieldnames
-        values = []
+        value_column = positions[column]
+        flag_column = positions.get("complete_summer")
+        values: list[SampleRow] = []
+        line = reader.line_num + 1
         for row in reader:
-            line = reader.line_num
-            if has_completeness:
-                complete = row["complete_summer"]
-                if complete is None:
-                    raise ValueError(f"missing completeness flag on CSV line {line}")
-                normalized = complete.strip().lower()
+            start_line, line = line, reader.line_num + 1
+            if not row:
+                continue
+            if flag_column is not None:
+                if flag_column >= len(row):
+                    raise ValueError(f"missing completeness flag on CSV line {start_line}")
+                normalized = row[flag_column].strip().lower()
                 if normalized == "false":
                     continue
                 if normalized != "true":
-                    raise ValueError(f"invalid completeness flag on CSV line {line}")
+                    raise ValueError(f"invalid completeness flag on CSV line {start_line}")
             try:
-                value = float(row[column])
-            except (TypeError, ValueError) as error:
-                raise ValueError(f"invalid {column!r} value on CSV line {line}") from error
+                value = float(row[value_column])
+            except (IndexError, ValueError) as error:
+                raise ValueError(f"invalid {column!r} value on CSV line {start_line}") from error
             if not math.isfinite(value):
-                raise ValueError(f"nonfinite {column!r} value on CSV line {line}")
-            values.append(value)
+                raise ValueError(f"nonfinite {column!r} value on CSV line {start_line}")
+            values.append(SampleRow(value, start_line))
     return values

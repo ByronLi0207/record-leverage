@@ -4,7 +4,7 @@
 
 <sub>Figure 1. Full and record-withheld fits. Gray bars show pointwise 95% bootstrap intervals. The GEV L-moment fit excludes the observed record from its support.</sub>
 
-Record Leverage measures how much the hottest observed summer changes a fitted heat return level and compares that shift with a reference that reselects the hottest summer in each simulated series. In an independent Gumbel experiment at a nominal 5% level, the matched reference produced **4.87%** false alerts. Deleting an arbitrary summer in the reference raised the false-alert rate to **99.55%**. [Interactive case](docs/index.html) · [Simulation study](validation/PERFORMANCE.md)
+Record Leverage measures how much the hottest observed summer changes a fitted heat return level. In 6,000 simulated Gumbel series, the **50-year** diagnostic at a nominal 5% level gave **4.87%** false alerts with a fixed reference that reselected the hottest summer. The deliberately mismatched fixed reference deleted an arbitrary summer and gave **99.55%**. [Interactive case](docs/index.html) · [Simulation study](validation/PERFORMANCE.md)
 
 ## Installation
 
@@ -18,9 +18,9 @@ uv sync --locked
 uv run --locked record-leverage validation/kamloops-summer-maxima.csv --period 50
 ```
 
-The CSV accepts one finite block maximum per row in the named column, ordered by time. With a different column, pass `--column NAME`. When `complete_summer` is present, provide a valid flag on every row. The output reports the record index, fits, support and ranks. A model whose full or withheld sample cannot be fitted reports `status: "unavailable"`, a `reason` and null results. Valid results for the other model remain available. Repeat `--period` for prespecified periods. [Python API example](#python-api)
+The CSV accepts one finite block maximum per row in the named column, ordered by time, with unique column names. With a different column, pass `--column NAME`. When `complete_summer` is present, provide a valid flag on every row. The zero-based `record_index` addresses the retained maxima. `record_csv_line` gives the one-based starting line in the original file. A model whose full or withheld sample cannot be fitted reports `status: "unavailable"`, a `reason` and null results. Valid results for the other model remain available. Repeat `--period` for prespecified periods. [Python API example](#python-api)
 
-Each run draws a fresh reference by default and returns its `reference_seed`. Pass that integer to `--seed` to replay the same reference with the same analysis settings. The JSON labels fresh and replayed references in `reference_sampling`. The archived case uses a fixed seed to reproduce its published ranks.
+Each run draws a fresh reference by default and returns its `reference_seed`. Pass that integer to `--seed` to replay the same reference with the same analysis settings. The JSON labels fresh and replayed references in `reference_sampling`. The archived case uses a fixed seed. `--show-mismatched` adds a separate `demonstration` object labeled `valid_for_alerts: false`.
 
 Open `docs/index.html` from a checkout to explore the case offline.
 
@@ -36,16 +36,16 @@ The maximum rank over a prespecified shape grid controls the test over that fini
 
 ### Kamloops case
 
-The fixed case uses **70 complete summers** from the homogenized station series. The **47.3°C** record is included in the full fits. All values use the same 2021 reference date. Changes use unrounded estimates. The pointwise 95% parametric bootstrap intervals for the full fit use 1,599 replicates per supported model, with bounds shown to one decimal place. [Case JSON](validation/case.json) · [Source and complete-summer rules](data/README.md)
+The case uses **70 complete summers** and includes the **47.3°C** record in the full fits. All values use the 2021 reference date. Changes use unrounded estimates. The nominal 95% bootstrap intervals for fitted levels and the paired ranges for shifts in new series use 6,399 draws for Gumbel and 1,599 for each likelihood row. [Case JSON](validation/case.json) · [Source and complete-summer rules](data/README.md)
 
-| 50-year level, °C | All summers | Record withheld | Change | Full-fit interval |
-| --- | ---: | ---: | ---: | --- |
-| Gumbel, L-moments | 43.090 | 42.424 | +0.666 | 41.7–44.5 |
-| GEV, L-moments | 41.733 | 40.597 | +1.137 | Withheld due to fitted support |
-| GEV, stationary likelihood | 43.084 | 40.562 | +2.522 | 41.3–44.6 |
-| GEV, linear location trend | 43.683 | 41.074 | +2.609 | 41.8–45.3 |
+| 50-year level, °C | All summers | Record withheld | Change | Full-fit interval | Simulated shift range |
+| --- | ---: | ---: | ---: | --- | --- |
+| Gumbel, L-moments | 43.090 | 42.424 | +0.666 | 41.7–44.6 | 0.2–0.8 |
+| GEV, L-moments | 41.733 | 40.597 | +1.137 | Withheld due to fitted support | Withheld |
+| GEV, stationary likelihood | 43.084 | 40.562 | +2.522 | 41.3–44.6 | 0.2–1.4 |
+| GEV, linear location trend | 43.683 | 41.074 | +2.609 | 41.8–45.3 | 0.2–1.4 |
 
-**The GEV L-moment fit puts its upper endpoint at 44.22°C, below the observed record.** Its change still describes the behavior of that estimator. The likelihood rows require all fitted points to lie in support. Allowing a location step at the 2013 switch in the contributing station changes the 50-year trend-fit shift from **+2.609°C to +3.024°C** at the same reference date. Across five repeat seeds, the Gumbel interval's upper bound spanned 0.38°C with 399 draws and 0.25°C with 1,599 draws. The interval remains conditional on its fitted model and retains simulation error. [Case fits, station step and bootstrap checks](validation/case.json)
+**The GEV L-moment fit puts its upper endpoint at 44.22°C, below the observed record.** Its change still describes the behavior of that estimator. The likelihood rows require all fitted points to lie in support. Allowing a location step at the 2013 switch in the contributing station changes the 50-year trend-fit shift from **+2.609°C to +3.024°C**. Across five seeds, the Gumbel level interval's upper bound varied by 0.251°C with 1,599 draws and 0.066°C with 6,399 draws. [Case fits, station step and bootstrap checks](validation/case.json)
 
 Across the preset shape points the GEV L-moment reference ranks for the 50-year level range from **0.010% to 95.55%**. The largest rank is **95.55%**, so the fixed-grid procedure gives no alert at the 5% level. The largest rank occurs at shape +0.45, whose stationary log likelihood is 20.19 units below the best constrained fit. The strongest likelihood among the grid points occurs at −0.15, just 0.39 units below the best fit. The profile is descriptive and leaves the prespecified calibration grid intact. [Reference ranks, resolution and profile](validation/case.json)
 
@@ -54,6 +54,8 @@ Across the preset shape points the GEV L-moment reference ranks for the 50-year 
 - The package fits agree with the independent `lmoments3` implementation across **28** parameters, endpoints and return levels in the public case. The largest absolute difference is **1.68 × 10⁻⁶**. Core tests also check the fitted-Gumbel identity, the known-scale Gumbel identity, positivity of supported fits and likelihood calculations against an independent numerical implementation. [Independent comparison table](validation/independent-lmom.csv) · [Core tests](tests/test_core.py)
 - Known-shape stationary GEV false-alert rates were **4.40%–5.27%** across the tested shapes and periods. With a fixed-year four-scale shock in the short-tailed experiment, the known-shape 50-year shift alerted **87.72%** of the time, compared with **85.67%** for the standardized maximum and **86.60%** for the top-two gap. The broad grid produced **0/6,000** alerts even under the largest tested shock, illustrating the power cost of broad shape protection. [Rate table and Monte Carlo error](validation/simulation_rates.csv) · [Study design and limits](validation/PERFORMANCE.md)
 - The former fixed bank gave **5.511%** false alerts for Gumbel and **5.430%** for GEV at the positive grid edge, at a nominal 5%. The follow-up compares redrawn banks and rounded samples. After targeting comparable worst-case false-alert rates across the tested shapes, the shift, maximum and gap each gave **0/24,000** alerts at both tested shock sizes, including with a recalibrated support gate. [Follow-up simulation results](validation/REVIEW_STUDY.md)
+- At the off-grid shape +0.49, the default grid's false-alert rate was **7.270%** for the archived bank and **6.472%** for a separate bank. The extended grid, rounded-reference experiments and a trimmed L-moment maximum comparison quantify the effects of tail shape and measurement resolution. [Calibration scope](validation/CALIBRATION_SCOPE.md)
+- Among displayed intervals in three stationary L-moment settings, observed coverage of the true generating level was **89.7%–95.0%**. Simulated shift ranges covered an independent series' shift **84.7%–92.6%** of the time. The ranges summarize repeated-series variation under a fitted model. [Coverage design and Monte Carlo errors](validation/INTERVAL_STUDY.md)
 - The static browser renders values generated by the package. The parity check compares charts, ranks, the support warning, and control states to independently loaded result files. [Browser check](validation/browser-check.json) · [Reproduction index](validation/README.md)
 
 ## Limitations

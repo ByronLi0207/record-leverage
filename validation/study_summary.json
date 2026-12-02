@@ -57,6 +57,12 @@
     {
       "shock": 0.0,
       "record_selected_rate": null,
+      "grid_D50": {
+        "rate": 0.0,
+        "mcse": 0.0,
+        "rejects": 0,
+        "attempted": 6000
+      },
       "D50": 0.0455,
       "max": 0.042833333333333334,
       "gap": 0.0475,
@@ -67,6 +73,12 @@
     {
       "shock": 1.0,
       "record_selected_rate": 0.13916666666666666,
+      "grid_D50": {
+        "rate": 0.0,
+        "mcse": 0.0,
+        "rejects": 0,
+        "attempted": 6000
+      },
       "D50": 0.07266666666666667,
       "max": 0.06833333333333333,
       "gap": 0.06983333333333333,
@@ -77,6 +89,12 @@
     {
       "shock": 2.0,
       "record_selected_rate": 0.44916666666666666,
+      "grid_D50": {
+        "rate": 0.0,
+        "mcse": 0.0,
+        "rejects": 0,
+        "attempted": 6000
+      },
       "D50": 0.2405,
       "max": 0.22433333333333333,
       "gap": 0.22816666666666666,
@@ -87,6 +105,12 @@
     {
       "shock": 4.0,
       "record_selected_rate": 0.967,
+      "grid_D50": {
+        "rate": 0.0,
+        "mcse": 0.0,
+        "rejects": 0,
+        "attempted": 6000
+      },
       "D50": 0.8771666666666667,
       "max": 0.8566666666666667,
       "gap": 0.866,
@@ -97,6 +121,12 @@
     {
       "shock": 6.0,
       "record_selected_rate": 1.0,
+      "grid_D50": {
+        "rate": 0.0,
+        "mcse": 0.0,
+        "rejects": 0,
+        "attempted": 6000
+      },
       "D50": 0.9996666666666667,
       "max": 0.9991666666666666,
       "gap": 0.9995,

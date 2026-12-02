@@ -15,14 +15,17 @@ from scipy import stats
 from scipy.optimize import minimize_scalar
 
 from record_leverage.audit import PERIODS, REFERENCE_SEED, SHAPES, analyze, compare_fits
-from record_leverage.core import Fit, fit_lmom, fit_mle, gev_log_likelihood, gev_ppf
+from record_leverage.core import Fit, fit_lmom, fit_lmom_batch, fit_mle, gev_log_likelihood, gev_ppf, score_samples
 from record_leverage.data import summer_maxima, verify_station_member, write_maxima
 
 REPO = Path(__file__).resolve().parents[1]
 VALIDATION = REPO / "validation"
 FIRST_YEAR, LAST_YEAR, REFERENCE_YEAR = 1951, 2023, 2021
 BOOTSTRAP_DRAWS = 1599
+LMOM_BOOTSTRAP_DRAWS = 6399
 BOOTSTRAP_SEED = 2026120201
+BOOTSTRAP_LEVEL = 0.95
+BOOTSTRAP_MIN_VALID = 0.90
 SOURCE_STEP_YEAR = 2013
 
 
@@ -73,6 +76,66 @@ def compare_independent(values: NDArray[np.float64], periods: tuple[float, ...])
     return rows
 
 
+def lmom_return_levels(parameters: NDArray[np.float64], periods: tuple[float, ...]) -> NDArray[np.float64]:
+    """Return stationary fitted quantiles by fit and period, retaining missing fits."""
+    probabilities = 1 - 1 / np.asarray(periods)
+    shape = np.where(np.isfinite(parameters[:, 2]), parameters[:, 2], 0.0)
+    return parameters[:, :1] + parameters[:, 1:2] * gev_ppf(probabilities, shape[:, None])
+
+
+def lmom_bootstrap_statistics(
+    samples: NDArray[np.float64], periods: tuple[float, ...], model: str,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Get full levels and paired maximum-deletion shifts for simulated iid samples."""
+    parameters = fit_lmom_batch(samples, model)
+    shifts = score_samples(samples, periods, model)[:, :len(periods)] * parameters[:, 1:2]
+    return lmom_return_levels(parameters, periods), shifts
+
+
+def percentile_interval(rows: NDArray[np.float64]) -> tuple[list[list[float]] | None, int, int]:
+    valid = rows[np.isfinite(rows).all(axis=1)]
+    if not len(valid) or len(valid) < BOOTSTRAP_MIN_VALID * len(rows):
+        return None, len(valid), len(rows)
+    alpha = 1 - BOOTSTRAP_LEVEL
+    return np.quantile(valid, (alpha / 2, 1 - alpha / 2), axis=0).T.tolist(), len(valid), len(rows)
+
+
+def bootstrap_case_intervals(
+    fit: Fit,
+    periods: tuple[float, ...],
+    model_id: str,
+    uniforms: NDArray[np.float64],
+    times: NDArray[np.float64] | None,
+    *,
+    support_ok: bool,
+) -> dict[str, Any]:
+    """Form level intervals and a repeated-sample range of the deletion shift at time zero."""
+    total = len(uniforms) if support_ok else 0
+    levels = np.full((total, len(periods)), np.nan)
+    shifts = np.full_like(levels, np.nan)
+    if support_ok:
+        trend = 0.0 if times is None else fit.slope * times
+        samples = fit.location + trend + fit.scale * gev_ppf(uniforms, fit.shape)
+        if model_id.endswith("lmom"):
+            levels, shifts = lmom_bootstrap_statistics(samples, periods, model_id.split("-")[0])
+        else:
+            for i, sample in enumerate(samples):
+                try:
+                    full = fit_mle(sample, times)
+                    levels[i] = [full.return_level(period) for period in periods]
+                    omitted = int(np.argmax(sample))
+                    kept_times = None if times is None else np.delete(times, omitted)
+                    withheld = fit_mle(np.delete(sample, omitted), kept_times)
+                    shifts[i] = levels[i] - [withheld.return_level(period) for period in periods]
+                except (ValueError, RuntimeError, FloatingPointError):
+                    continue
+    interval, valid, total = percentile_interval(levels)
+    paired, paired_valid, paired_total = percentile_interval(shifts)
+    return {"interval": interval, "bootstrap_valid": valid, "bootstrap_total": total,
+            "paired_shift_interval": paired, "paired_bootstrap_valid": paired_valid,
+            "paired_bootstrap_total": paired_total}
+
+
 def bootstrap_levels(
     fit: Fit,
     periods: tuple[float, ...],
@@ -82,27 +145,8 @@ def bootstrap_levels(
     *,
     support_ok: bool,
 ) -> tuple[list[list[float]] | None, int, int]:
-    """Percentile intervals under the fitted full-sample model at time zero."""
-    if not support_ok:
-        return None, 0, 0
-    unit = gev_ppf(uniforms, fit.shape)
-    trend = 0.0 if times is None else fit.slope * times
-    samples = fit.location + trend + fit.scale * unit
-    rows = []
-    for sample in samples:
-        try:
-            if model_id.endswith("lmom"):
-                generated_fit = fit_lmom(sample, model_id.split("-")[0])
-            else:
-                generated_fit = fit_mle(sample, times)
-            levels = [generated_fit.return_level(period) for period in periods]
-        except (ValueError, RuntimeError, FloatingPointError):
-            continue
-        if np.isfinite(levels).all():
-            rows.append(levels)
-    if len(rows) < 0.9 * len(samples):
-        return None, len(rows), len(samples)
-    return np.quantile(rows, (0.025, 0.975), axis=0).T.tolist(), len(rows), len(samples)
+    summary = bootstrap_case_intervals(fit, periods, model_id, uniforms, times, support_ok=support_ok)
+    return summary["interval"], summary["bootstrap_valid"], summary["bootstrap_total"]
 
 
 def shape_profile(values: NDArray[np.float64], best: Fit) -> dict[str, Any]:
@@ -143,7 +187,7 @@ def bootstrap_seed_check(fit: Fit, n: int) -> dict[str, Any]:
     """Measure endpoint variability across identical seeds at two draw counts."""
     seeds = (1, 2, 3, 4, 5)
     checks = {}
-    for draws in (399, BOOTSTRAP_DRAWS):
+    for draws in (399, BOOTSTRAP_DRAWS, LMOM_BOOTSTRAP_DRAWS):
         uppers = []
         for seed in seeds:
             uniforms = np.random.default_rng(seed).random((draws, n))
@@ -214,7 +258,7 @@ def build_case() -> None:
     mle = fit_mle(x)
     stationary = (mle, fit_mle(kept))
     trending = (fit_mle(x, times), fit_mle(kept, kept_times))
-    reference_draws = np.random.default_rng(BOOTSTRAP_SEED).random((BOOTSTRAP_DRAWS, len(x)))
+    reference_draws = np.random.default_rng(BOOTSTRAP_SEED).random((LMOM_BOOTSTRAP_DRAWS, len(x)))
     reference_draws = np.maximum(reference_draws, np.nextafter(0.0, 1.0))
     for row in report["periods"]:
         row["models"] += [
@@ -226,13 +270,15 @@ def build_case() -> None:
     for row_index, model in enumerate(report["periods"][0]["models"]):
         fit = Fit(**model["parameters_before"])
         model_times = times if model["id"] == "gev-trend" else None
-        intervals, successful, total = bootstrap_levels(fit, PERIODS, model["id"], reference_draws,
-                                                       model_times, support_ok=model["support_ok"])
+        draws = LMOM_BOOTSTRAP_DRAWS if model["id"].endswith("lmom") else BOOTSTRAP_DRAWS
+        summary = bootstrap_case_intervals(fit, PERIODS, model["id"], reference_draws[:draws],
+                                           model_times, support_ok=model["support_ok"])
         for j, row in enumerate(report["periods"]):
-            row["models"][row_index].update(
-                interval=None if intervals is None else intervals[j],
-                bootstrap_valid=successful, bootstrap_total=total,
-            )
+            this_period = dict(summary)
+            for key in ("interval", "paired_shift_interval"):
+                bounds = summary[key]
+                this_period[key] = None if bounds is None else bounds[j]
+            row["models"][row_index].update(this_period)
 
     checks = compare_independent(x, PERIODS)
     unconstrained_shape, _, _ = stats.genextreme.fit(x)
@@ -241,8 +287,10 @@ def build_case() -> None:
         reference_year=REFERENCE_YEAR, complete_summers=len(complete),
         excluded_years=[row.year for row in summers if not row.complete_summer],
         record={"value": record.maximum_c, "year": record.year, "date": record.maximum_date.isoformat()},
-        bootstrap={"seed": BOOTSTRAP_SEED, "draws_per_model": BOOTSTRAP_DRAWS, "nominal_level": 0.95,
-                   "minimum_retained_fraction": 0.90,
+        bootstrap={"seed": BOOTSTRAP_SEED, "draws_by_estimator": {"lmom": LMOM_BOOTSTRAP_DRAWS,
+                                                               "mle": BOOTSTRAP_DRAWS},
+                   "nominal_level": BOOTSTRAP_LEVEL, "minimum_retained_fraction": BOOTSTRAP_MIN_VALID,
+                   "paired_shift_target": "shift in an independent series under the fitted full model",
                    "gumbel_50_seed_check": bootstrap_seed_check(fit_lmom(x, "gumbel"), len(x))},
         source_step_sensitivity=source_step_sensitivity(x, years, index, trending),
         stationary_shape_profile=shape_profile(x, mle),
@@ -259,14 +307,18 @@ def build_case() -> None:
     for period in report["periods"]:
         for model in period["models"]:
             interval = model["interval"] or [None, None]
+            paired = model["paired_shift_interval"] or [None, None]
             rows.append({
                 "return_period": period["period"], "model": model["id"],
                 "full_c": model["before"], "withheld_c": model["after"], "shift_c": model["delta"],
                 "ci_lower_c": interval[0], "ci_upper_c": interval[1],
+                "paired_shift_lower_c": paired[0], "paired_shift_upper_c": paired[1],
                 "upper_endpoint_full_c": model["endpoint_before"], "support_ok_full": model["support_ok"],
                 "upper_endpoint_withheld_c": model["endpoint_after"],
                 "support_ok_withheld": model["withheld_support_ok"],
                 "bootstrap_valid": model["bootstrap_valid"], "bootstrap_total": model["bootstrap_total"],
+                "paired_bootstrap_valid": model["paired_bootstrap_valid"],
+                "paired_bootstrap_total": model["paired_bootstrap_total"],
             })
     write_rows(VALIDATION / "case-fits.csv", rows)
     write_json(VALIDATION / "case.json", report)

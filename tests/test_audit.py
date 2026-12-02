@@ -120,3 +120,29 @@ def test_cli_fails_when_both_models_are_unavailable(
 def test_audit_requires_integer_draws_and_seed(kwargs: dict[str, float]) -> None:
     with pytest.raises(ValueError, match="must be integers"):
         analyze(VALUES, [50], [0], **kwargs)
+
+
+def test_cli_record_identifies_source_line_after_filtering(tmp_path: Path, capsys) -> None:
+    sample = tmp_path / "peaks.csv"
+    sample.write_text('x,complete_summer,note\n4,true,\n9,false,\n\n5,true,\n6,true,\n7,true,"one\ntwo"\n')
+    assert main([str(sample), "--column", "x", "--period", "50", "--draws", "19", "--seed", "2"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["record_index"] == 3
+    assert report["record_csv_line"] == 7
+    assert report["record_value"] == 7
+
+
+def test_mismatched_rank_is_an_explicit_demonstration(tmp_path: Path, capsys) -> None:
+    sample = tmp_path / "peaks.csv"
+    sample.write_text("x\n" + "\n".join(map(str, VALUES)) + "\n")
+    args = [str(sample), "--column", "x", "--period", "50", "--draws", "49", "--seed", "2"]
+    assert main(args) == 0
+    report = json.loads(capsys.readouterr().out)
+    period = report["periods"][0]
+    assert "naive_p" not in period["calibration"]
+    assert "demonstration" not in period
+    assert main([*args, "--show-mismatched"]) == 0
+    with_demo = json.loads(capsys.readouterr().out)["periods"][0]
+    assert with_demo["calibration"] == period["calibration"]
+    assert with_demo["demonstration"]["valid_for_alerts"] is False
+    assert 0 < with_demo["demonstration"]["gumbel_mismatched_rank"] <= 1

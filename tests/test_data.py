@@ -72,3 +72,13 @@ def test_short_csv_row_cannot_bypass_declared_completeness(tmp_path: Path) -> No
 
     output.write_text("peak\n24\n28\n100\n", encoding="utf-8")
     assert read_sample(output, "peak") == [24.0, 28.0, 100.0]
+
+
+@pytest.mark.parametrize("duplicated", ["complete_summer", "peak"])
+def test_duplicate_headers_cannot_replace_the_record(tmp_path: Path, duplicated: str) -> None:
+    output = tmp_path / "maxima.csv"
+    maximum = "45,TRUE,FALSE" if duplicated == "complete_summer" else "45,TRUE,30"
+    filler = "TRUE" if duplicated == "complete_summer" else "32"
+    output.write_text(f"peak,complete_summer,{duplicated}\n32,TRUE,{filler}\n{maximum}\n")
+    with pytest.raises(ValueError, match=f"duplicate CSV column.*{duplicated}"):
+        read_sample(output, "peak")

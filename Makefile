@@ -17,8 +17,10 @@ sync:
 
 results: sync
 	.venv/bin/python validation/build_case.py
+	.venv/bin/python -m validation.interval_study
 	.venv/bin/python validation/study.py
 	.venv/bin/python -m validation.review_study
+	.venv/bin/python -m validation.calibration_scope
 	.venv/bin/python validation/export_study.py
 	.venv/bin/python validation/render_figures.py
 

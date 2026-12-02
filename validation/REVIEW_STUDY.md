@@ -52,7 +52,7 @@ Independent evaluation used 24,000 null samples per shape at all 13 training sha
 
 At ξ = −0.30, all three rules produced 0 / 24,000 alerts under the null and under each of the +4 and +6 shocks, with either grid calibration. The per-rate 95% Wilson upper bound is 0.016% for zero alerts in 24,000 trials. Calibrating only at the known ξ = −0.30 gave held-out null rates of 5.02–5.18% across the statistics, or 4.98–5.26% with the recalibrated support gate. After the +4 shock, the known-shape support-gated rules alerted in 63.1% (D50), 62.0% (maximum) and 62.0% (gap) of all attempts. The similar worst-case sizes across the finite shape set leave a substantial loss of sensitivity at the short-tailed shape.
 
-The empirical grid comparison targets approximately equal worst-case size over the tested shapes. The maximum of the held-out point estimates is descriptive. The extra shape points provide finite checks, and exact calibration over a continuous shape interval remains open. Validation at prespecified additional stations and comparison with a trimmed L-moment baseline remain open.
+The empirical grid comparison targets approximately equal worst-case size over the tested shapes. The maximum of the held-out point estimates is descriptive. The extra shape points provide finite checks, and exact calibration over a continuous shape interval remains open. The subsequent study tests an upper-trim-one L-moment baseline and additional shapes. External validation requires prespecified stations and windows. [Calibration scope](CALIBRATION_SCOPE.md)
 
 ## Reproduce
 
