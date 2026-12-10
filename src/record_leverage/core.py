@@ -239,12 +239,24 @@ def score_samples(
     reduced = _period_reduced_variate(periods)
     if selection not in ("max", "first"):
         raise ValueError("The selection must be 'max' or 'first'.")
+    return _score_samples(samples, reduced, model, selection)
+
+
+def _score_samples(
+    samples: FloatArray,
+    reduced: FloatArray,
+    model: str,
+    selection: str = "max",
+    *,
+    sorted_rows: bool = False,
+) -> FloatArray:
     # Center both fits at the sample minimum to preserve small contrasts and
     # ensure that permutations of a sample use identical local coordinates.
+    minimum = samples[:, :1] if sorted_rows else samples.min(axis=1, keepdims=True)
     with np.errstate(over="ignore", invalid="ignore"):
-        centered = samples - samples.min(axis=1, keepdims=True)
+        centered = samples - minimum
     centered[~np.isfinite(samples).all(axis=1)] = np.nan
-    ordered = np.sort(centered, axis=1)
+    ordered = centered if sorted_rows else np.sort(centered, axis=1)
     full = _lmom_fit_sorted(ordered, model)
     withheld = ordered[:, :-1] if selection == "max" else np.sort(centered[:, 1:], axis=1)
     deleted = _lmom_fit_sorted(withheld, model)

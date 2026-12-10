@@ -6,14 +6,9 @@ from calendar import monthrange
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
-import math
 from pathlib import Path
-import re
 
-from .data import _csv_records
-
-
-_GROUPED_NUMBER = re.compile(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+from .data import _csv_number, _csv_records
 
 
 @dataclass(frozen=True)
@@ -29,20 +24,6 @@ class DailyBlock:
     observed_days: int
     expected_days: int
     peak: DailyPeak | None
-
-
-def _daily_value(cell: str, line: int, column: str) -> float:
-    if "," in cell:
-        if not _GROUPED_NUMBER.fullmatch(cell):
-            raise ValueError(f"CSV line {line}, column {column!r}: invalid thousands grouping")
-        cell = cell.replace(",", "")
-    try:
-        value = float(cell)
-    except ValueError:
-        value = math.nan
-    if not math.isfinite(value):
-        raise ValueError(f"CSV line {line}, column {column!r}: expected a finite number")
-    return value
 
 
 def read_daily_blocks(
@@ -72,9 +53,10 @@ def read_daily_blocks(
             if normalized in positions:
                 raise ValueError(f"CSV line {header_line}, column {index + 1}: duplicate header {name.strip()!r}")
             positions[normalized] = index
-        for name in (date_column, value_column):
+        for name, option in ((date_column, "--date-column"), (value_column, "--column")):
             if name.strip().casefold() not in positions:
-                raise ValueError(f"CSV line {header_line}, column {name!r}: required header is missing")
+                raise ValueError(f"CSV line {header_line}, column {name!r}: required header is missing. "
+                                 f"Use {option} with the name in the file or rename the header.")
         date_index = positions[date_column.strip().casefold()]
         value_index = positions[value_column.strip().casefold()]
 
@@ -83,7 +65,8 @@ def read_daily_blocks(
                 raise ValueError(f"CSV line {line}, column {len(header) + 1}: unexpected field; quote thousands separators")
             for name, index in ((date_column, date_index), (value_column, value_index)):
                 if index >= len(row):
-                    raise ValueError(f"CSV line {line}, column {name!r}: field is missing")
+                    raise ValueError(f"CSV line {line}, column {name!r}: field is missing. "
+                                     "Include a date and leave the value blank for a missing reading.")
             stamp = row[date_index].strip()
             try:
                 day = date.fromisoformat(stamp)
@@ -94,12 +77,12 @@ def read_daily_blocks(
             if day in seen:
                 raise ValueError(f"CSV line {line}, column {date_column!r}: duplicate date {day} (first on line {seen[day]})")
             seen[day] = line
+            if day.month not in year_offsets:
+                continue
             cell = row[value_index].strip()
             if not cell:
                 continue
-            value = _daily_value(cell, line, value_column)
-            if day.month not in year_offsets:
-                continue
+            value = _csv_number(cell, line, value_column)
             year = day.year + year_offsets[day.month]
             counts[year] += 1
             previous = peaks.get(year)

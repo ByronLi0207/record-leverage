@@ -72,14 +72,14 @@ def test_annual_csv_roundtrip_and_bad_values(tmp_path: Path) -> None:
     with output.open(encoding="utf-8") as stream:
         assert len(list(csv.DictReader(stream))) == 2
     output.write_text("peak\n2\nnan\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="nonfinite.*3"):
+    with pytest.raises(ValueError, match="CSV line 3, column 'peak': expected a finite number"):
         read_sample(output, "peak")
 
 
 def test_short_csv_row_cannot_bypass_declared_completeness(tmp_path: Path) -> None:
     output = tmp_path / "maxima.csv"
     output.write_text("peak,complete_summer\n24,FALSE\n28,TRUE\n100\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="missing completeness flag on CSV line 4"):
+    with pytest.raises(ValueError, match="CSV line 4, column 'complete_summer': enter TRUE or FALSE"):
         read_sample(output, "peak")
 
     output.write_text("peak\n24\n28\n100\n", encoding="utf-8")
@@ -92,7 +92,7 @@ def test_duplicate_headers_cannot_replace_the_record(tmp_path: Path, duplicated:
     maximum = "45,TRUE,FALSE" if duplicated == "complete_summer" else "45,TRUE,30"
     filler = "TRUE" if duplicated == "complete_summer" else "32"
     output.write_text(f"peak,complete_summer,{duplicated}\n32,TRUE,{filler}\n{maximum}\n")
-    with pytest.raises(ValueError, match=f"duplicate CSV column.*{duplicated}"):
+    with pytest.raises(ValueError, match=f"duplicate header {duplicated!r}"):
         read_sample(output, "peak")
 
 
@@ -107,6 +107,7 @@ def test_unclosed_quote_fails_instead_of_swallowing_record(tmp_path: Path, capsy
     output = capsys.readouterr()
     assert output.out == ""
     assert "malformed CSV record starting on line 5" in output.err
+    assert "close quoted fields" in output.err.lower()
 
 
 def test_cli_requires_a_complete_rounding_model(tmp_path: Path, capsys) -> None:
@@ -140,4 +141,59 @@ def test_extra_fields_fail_instead_of_truncating_the_record(tmp_path: Path, caps
     assert main(args) == 2
     output = capsys.readouterr()
     assert output.out == ""
-    assert f"extra CSV fields on line {line}" in output.err
+    assert f"CSV line {line}, column" in output.err
+    assert "unexpected field" in output.err
+
+
+def test_block_csv_audits_an_export_with_spaced_headers_and_grouped_peaks(tmp_path: Path, capsys) -> None:
+    import json
+
+    from record_leverage.cli import main
+
+    sample = tmp_path / "flows.csv"
+    sample.write_bytes((
+        "\r\n  Maximum_C  , Complete_Summer ,notes\r\n"
+        "1000, true,checked\r\n,,\r\n"
+        '"1,130.25",TRUE,checked\r\n'
+        ",FALSE,not sampled\r\n"
+        "1160,true,checked\r\n"
+        '"1,345.75",TRUE,"reviewed\r\nrecord"\r\n'
+    ).encode("utf-8-sig"))
+    assert main([str(sample), "--period", "50", "--draws", "19", "--seed", "2"]) == 0
+    output = capsys.readouterr()
+    assert output.err == ""
+    report = json.loads(output.out)
+    assert (report["n"], report["record_index"], report["record_value"], report["record_csv_line"]) == (
+        4, 3, 1345.75, 8,
+    )
+
+
+def test_spaced_completeness_header_cannot_admit_an_excluded_record(tmp_path: Path) -> None:
+    sample = tmp_path / "flows.csv"
+    sample.write_text("peak, Complete_Summer \n1000,true\n1130,true\n9999,false\n1160,true\n1345,true\n")
+    assert read_sample(sample, "peak") == [1000, 1130, 1160, 1345]
+
+
+@pytest.mark.parametrize(("content", "diagnostics"), [
+    ("\nyear,other\n2020,1130\n", ("line 2", "column", "maximum_c", "--column")),
+    ("year,maximum_c, MAXIMUM_C \n2020,1130,9000\n", ("line 1", "column 3", "duplicate", "rename")),
+    ("year,maximum_c\n2020,1,130\n", ("line 2", "column 3", "quote", '"1,500"')),
+    ("year,maximum_c\n2020\n", ("line 2", "column 'maximum_c'", "missing", "enter")),
+    ("maximum_c,complete_summer\n1000,true\n,true\n", ("line 3", "column 'maximum_c'", "missing", "enter")),
+    ("maximum_c,complete_summer\n1000,yes\n", ("line 2", "column 'complete_summer'", "true or false")),
+    ('maximum_c\n"1,30"\n', ("line 2", "column 'maximum_c'", "grouping", "quote")),
+    ("maximum_c\nN/A\n", ("line 2", "column 'maximum_c'", "finite number")),
+])
+def test_block_csv_errors_explain_what_to_correct(
+    tmp_path: Path, capsys, content: str, diagnostics: tuple[str, ...],
+) -> None:
+    from record_leverage.cli import main
+
+    sample = tmp_path / "invalid.csv"
+    sample.write_text(content)
+    assert main([str(sample)]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert len(output.err.splitlines()) == 1
+    for fragment in diagnostics:
+        assert fragment in output.err.lower()

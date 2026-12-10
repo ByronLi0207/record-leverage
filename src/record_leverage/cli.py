@@ -17,8 +17,10 @@ from .data import read_sample_rows
 def _summary(report: dict) -> str:
     """Describe the report in a few lines of text."""
     lines = []
+    block_unit = "block"
     source = f"line {report['record_csv_line']} of the file"
     if daily := report.get("daily"):
+        block_unit = "year"
         start, end = daily["season_months"]
         blocks = daily["blocks"]
         lines.append(f"Daily coverage: {report['n']} of {len(blocks)} blocks retained "
@@ -30,14 +32,22 @@ def _summary(report: dict) -> str:
         source += f", {report['record_date']}, block {report['record_block_year']}"
     lines.append(f"{report['n']} block maxima. The record is {report['record_value']:g} ({source}).")
     for period in report["periods"]:
-        lines.append(f"{period['period']:g}-year return level, with the record and without it:")
+        lines.append(f"{period['period']:g}-{block_unit} return level, with the record and without it:")
         for model in period["models"]:
             if model["status"] != "ok":
                 lines.append(f"  {model['label']}: not fitted ({model['reason']})")
                 continue
-            note = "" if model["support_ok"] else "  [fitted upper limit is below the record]"
-            lines.append(f"  {model['label']}: {model['before']:.2f} and {model['after']:.2f}, "
-                         f"change {model['delta']:+.2f}{note}")
+            note = ""
+            if not model["support_ok"]:
+                if model["parameters_before"]["shape"] > 0:
+                    note = "  [fitted lower limit is above the smallest observation]"
+                else:
+                    note = "  [fitted upper limit is below the record]"
+            before, after, delta = model["before"], model["after"], model["delta"]
+            magnitude = max(abs(before), abs(after), abs(delta))
+            number_format = ".2e" if 0 < magnitude < 0.005 or magnitude >= 1e12 else ".2f"
+            lines.append(f"  {model['label']}: {before:{number_format}} and {after:{number_format}}, "
+                         f"change {delta:+{number_format}}{note}")
         calibration = period.get("calibration")
         if calibration:
             ranks = [rank for rank in calibration["gev_grid_p"] if rank is not None]

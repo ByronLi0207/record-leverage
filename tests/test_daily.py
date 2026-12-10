@@ -93,9 +93,27 @@ def test_default_calendar_and_cross_year_season(
             for block in daily["blocks"]] == expected
 
 
+def test_daily_season_ignores_out_of_season_readings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "flows.csv"
+    source.write_text(
+        "date,value,status\n2019-05-07,720,approved\n2020-05-07,855,approved\n"
+        "2021-05-07,980,approved\n2022-05-07,1500,approved\n2022-12-03,Ice,provisional\n",
+        encoding="utf-8",
+    )
+    assert main([str(source), "--daily", "--season-months", "5-5", "--min-coverage", "0.03",
+                 "--period", "50", "--shape", "0", "--draws", "19", "--seed", "1"]) == 0
+    output = capsys.readouterr()
+    assert output.err == ""
+    report = json.loads(output.out)
+    assert [block["maximum"] for block in report["daily"]["blocks"]] == [720, 855, 980, 1500]
+    assert (report["record_date"], report["record_csv_line"]) == ("2022-05-07", 5)
+
+
 @pytest.mark.parametrize(("content", "diagnostics"), [
-    ("\ndate,flow\n2020-02-01,3\n", ("line 2", "column", "value")),
-    ("date,value\n\n2020-02-01\n", ("line 3", "column", "value")),
+    ("\ndate,flow\n2020-02-01,3\n", ("line 2", "column", "value", "--column")),
+    ("date,value\n\n2020-02-01\n", ("line 3", "column", "value", "leave the value blank")),
     ("date,value\n2020-02-30,3\n", ("line 2", "column", "date")),
     ("date,value\n2020-02-01,nan\n", ("line 2", "column", "value")),
     ('date,value\n2020-02-01,"1,50"\n', ("line 2", "column", "value")),

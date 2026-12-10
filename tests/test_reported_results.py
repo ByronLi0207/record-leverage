@@ -2,14 +2,58 @@
 
 import json
 from pathlib import Path
+import re
+import shlex
+
+import pytest
+
+from record_leverage.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "docs" / "results.md").read_text(encoding="utf-8")
 
 
-def test_archive_cli_requests_the_same_scan_as_the_page(capsys) -> None:
-    from record_leverage.cli import main
+def test_readme_examples_match_command_output(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(ROOT)
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    examples = re.findall(r"```sh\n(record-leverage [^\n]+)\n```\n\n```text\n(.*?)\n```",
+                          readme, flags=re.DOTALL)
+    assert len(examples) == 2
+    for command, expected in examples:
+        assert main(shlex.split(command)[1:]) == 0
+        captured = capsys.readouterr()
+        assert captured.err == ""
+        assert captured.out == expected + "\n"
 
+
+@pytest.mark.parametrize(("scale", "gumbel_levels"), [
+    (1e-6, "9.84e-06 and 4.20e-06, change +5.65e-06"),
+    (1e20, "9.84e+20 and 4.20e+20, change +5.65e+20"),
+])
+def test_text_shows_extreme_magnitudes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], scale: float, gumbel_levels: str,
+) -> None:
+    source = tmp_path / "maxima.csv"
+    source.write_text("maximum_c\n" + "\n".join(str(scale * value) for value in (0, 1, 2, 6)) + "\n")
+    assert main([str(source), "--period", "50", "--draws", "19", "--seed", "1", "--text"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[2] == f"  Gumbel · L-moments: {gumbel_levels}"
+
+
+def test_block_text_uses_block_units_and_describes_a_lower_limit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "monthly-maxima.csv"
+    source.write_text("maximum_c\n0\n101\n102\n103\n104\n105\n200\n1100\n")
+    assert main([str(source), "--period", "50", "--draws", "19", "--seed", "1", "--text"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1] == "50-block return level, with the record and without it:"
+    assert lines[3].endswith("[fitted lower limit is above the smallest observation]")
+
+
+def test_archive_cli_requests_the_same_scan_as_the_page(capsys) -> None:
     case = json.loads((ROOT / "validation/case.json").read_text())
     periods = [("--period", format(row["period"], "g")) for row in case["periods"]]
     options = [token for pair in periods for token in pair]

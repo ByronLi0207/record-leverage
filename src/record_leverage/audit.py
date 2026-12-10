@@ -13,7 +13,9 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ._rounded_gumbel import RoundedGumbelRanks
-from .core import Fit, fit_lmom, gev_ppf, rank_p, score_samples
+from .core import (
+    Fit, _gev_growth, _period_reduced_variate, _score_samples, fit_lmom, gev_ppf, rank_p, score_samples,
+)
 
 PERIODS = (20, 50, 100)
 SHAPES = (-0.45, -0.30, -0.15, 0.0, 0.15, 0.30, 0.45)
@@ -82,6 +84,7 @@ def compare_fits(
     *,
     origin: float = 0.0,
     unit: float = 1.0,
+    coordinate_origin: float = 0.0,
     delta: float | None = None,
 ) -> dict[str, Any]:
     """Return the comparison at the common time coordinate zero.
@@ -89,8 +92,11 @@ def compare_fits(
     The fits and the sample can be expressed in a common relative coordinate.
     The two levels are restored to the input units separately.
     """
-    before = full.return_level(period) * unit + origin
-    after = withheld.return_level(period) * unit + origin
+    def restore(value: float) -> float:
+        return (value + coordinate_origin) * unit + origin
+
+    before = restore(full.return_level(period))
+    after = restore(withheld.return_level(period))
     if not all(map(math.isfinite, (before, after))):
         raise ValueError("return levels exceed the floating-point range")
     if delta is None:
@@ -105,8 +111,8 @@ def compare_fits(
         raise ValueError("return-level shift exceeds the floating-point range")
 
     def parameters(fit: Fit) -> dict[str, float]:
-        return asdict(replace(fit, location=fit.location * unit + origin,
-                              scale=fit.scale * unit, slope=fit.slope * unit))
+        return asdict(replace(fit, location=restore(fit.location), scale=fit.scale * unit,
+                              slope=fit.slope * unit))
 
     return {
         "id": model_id,
@@ -118,8 +124,8 @@ def compare_fits(
         "delta": delta,
         "parameters_before": parameters(full),
         "parameters_after": parameters(withheld),
-        "endpoint_before": _finite_value(full.upper_endpoint() * unit + origin),
-        "endpoint_after": _finite_value(withheld.upper_endpoint() * unit + origin),
+        "endpoint_before": _finite_value(restore(full.upper_endpoint())),
+        "endpoint_after": _finite_value(restore(withheld.upper_endpoint())),
         "support_ok": _all_supported(full, values, times),
         "withheld_support_ok": _all_supported(
             withheld, np.delete(values, omitted), None if times is None else np.delete(times, omitted)
@@ -151,6 +157,7 @@ def _moment_comparisons(
     model: str,
     label: str,
     measurement: RoundedReference | None,
+    sample_unit: float,
 ) -> tuple[list[dict[str, Any]], list[float | None]]:
     """Fit one model independently and report unavailable comparisons explicitly."""
     origin = float(x.min())
@@ -167,10 +174,13 @@ def _moment_comparisons(
         return failed, [None] * len(periods)
 
     scores = score_samples(centered[None, :], periods, model)[0, : len(periods)]
-    unit = 1.0
+    unit = sample_unit
+    coordinate_origin = origin
+    origin = 0.0
     if measurement is not None:
         unit = measurement.quantum
-        origin = measurement.origin + origin * unit
+        origin = measurement.origin + coordinate_origin * unit
+        coordinate_origin = 0.0
     comparisons = []
     statistics = []
     for period, score in zip(periods, scores):
@@ -178,7 +188,7 @@ def _moment_comparisons(
         try:
             comparison = compare_fits(
                 label, model_id, full, withheld, centered, omitted, period,
-                origin=origin, unit=unit, delta=score * full.scale,
+                origin=origin, unit=unit, coordinate_origin=coordinate_origin, delta=score * full.scale,
             )
         except ValueError as error:
             comparison = _unavailable(model_id, label, str(error))
@@ -245,8 +255,31 @@ def analyze(
 
     measured = x if measurement is None else measurement._observed_bins(x)
     omitted = int(np.argmax(measured))
-    gumbel, gumbel_obs = _moment_comparisons(measured, omitted, periods, "gumbel", "Gumbel · L-moments", measurement)
-    gev, gev_obs = _moment_comparisons(measured, omitted, periods, "gev", "GEV · L-moments", measurement)
+    minimum = float(measured.min())
+    nonminimum = np.count_nonzero(measured != minimum)
+    if nonminimum < 2:
+        reason = ("all block maxima are equal" if nonminimum == 0
+                  else "all maxima left after removing the record are equal")
+        raise ValueError("neither Gumbel nor GEV yields a full and record-withheld comparison: "
+                         f"{reason}. Provide a series with varied maxima after removing the record.")
+
+    sample_unit = 1.0
+    if measurement is None:
+        # Rescale extreme magnitudes by a binary power while keeping
+        # smaller nonzero observations away from the subnormal range.
+        exponent = math.frexp(max(abs(minimum), abs(float(measured[omitted]))))[1]
+        if not -512 <= exponent <= 512:
+            unit = math.ldexp(1.0, exponent - 1)
+            rescaled = measured / unit
+            if np.all((measured == 0) | (np.abs(rescaled) >= 2.0**-512)):
+                measured, sample_unit = rescaled, unit
+            elif not math.isfinite(float(measured[omitted]) - minimum):
+                raise ValueError("block maxima span exceeds the floating-point range. "
+                                 "Check the values and use consistent units.")
+    gumbel, gumbel_obs = _moment_comparisons(measured, omitted, periods, "gumbel", "Gumbel · L-moments",
+                                            measurement, sample_unit)
+    gev, gev_obs = _moment_comparisons(measured, omitted, periods, "gev", "GEV · L-moments",
+                                      measurement, sample_unit)
     gumbel_available = any(score is not None for score in gumbel_obs)
     gev_available = any(score is not None for score in gev_obs)
     if not (gumbel_available or gev_available):
@@ -264,32 +297,43 @@ def analyze(
     mismatched_reference = np.empty((draws, columns)) if continuous_gumbel and include_mismatched else None
     rounded = (RoundedGumbelRanks(measured, periods, mismatched=include_mismatched)
                if gumbel_available and measurement is not None else None)
+    # The continuous quantile transforms preserve the order of the shared
+    # uniforms. Sort once per batch when the original first row position
+    # is not needed for the deliberately mismatched deletion.
+    sort_uniforms = measurement is None and not include_mismatched
+    reduced = _period_reduced_variate(periods)
     rng = np.random.default_rng(seed)
     batch_size = max(1, min(draws, 1_000_000 // x.size))
     for start in range(0, draws, batch_size):
         stop = min(start + batch_size, draws)
         uniforms = rng.random((stop - start, x.size))
         uniforms = np.maximum(uniforms, np.nextafter(0.0, 1.0))
-        base_gumbel = gev_ppf(uniforms, 0.0)
-        if measurement is not None:
-            base_gumbel = measurement._simulated_bins(base_gumbel)
+        if sort_uniforms:
+            uniforms.sort(axis=1)
+        reduced_uniforms = gev_ppf(uniforms, 0.0)
+        base_gumbel = (reduced_uniforms if measurement is None
+                       else measurement._simulated_bins(reduced_uniforms))
         if rounded is not None:
             rounded.add(base_gumbel)
         if gumbel_reference is not None:
-            gumbel_reference[start:stop] = score_samples(base_gumbel, periods, "gumbel")
+            gumbel_reference[start:stop] = _score_samples(
+                base_gumbel, reduced, "gumbel", sorted_rows=sort_uniforms,
+            )
         if mismatched_reference is not None:
-            mismatched_reference[start:stop] = score_samples(
-                base_gumbel, periods, "gumbel", selection="first"
+            mismatched_reference[start:stop] = _score_samples(
+                base_gumbel, reduced, "gumbel", selection="first",
             )
         if gev_reference is not None:
             for i, shape in enumerate(shape_grid):
                 if shape == 0:
                     sample = base_gumbel
                 else:
-                    sample = gev_ppf(uniforms, shape)
+                    sample = _gev_growth(reduced_uniforms, shape)
                     if measurement is not None:
                         sample = measurement._simulated_bins(sample)
-                gev_reference[i, start:stop] = score_samples(sample, periods, "gev")
+                gev_reference[i, start:stop] = _score_samples(
+                    sample, reduced, "gev", sorted_rows=sort_uniforms,
+                )
 
     rows = []
     for j, period in enumerate(periods):

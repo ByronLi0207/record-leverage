@@ -15,6 +15,9 @@ import re
 from typing import TextIO
 
 
+_GROUPED_NUMBER = re.compile(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+
+
 @dataclass(frozen=True)
 class Summer:
     year: int
@@ -113,42 +116,60 @@ def _csv_records(stream: TextIO) -> Iterator[tuple[int, list[str]]]:
             yield start_line, row
             start_line = reader.line_num + 1
     except csv.Error as error:
-        raise ValueError(f"malformed CSV record starting on line {start_line}: {error}") from error
+        detail = str(error)
+        if detail == "unexpected end of data":
+            detail += ". Close quoted fields and double any quotes within them."
+        raise ValueError(f"malformed CSV record starting on line {start_line}: {detail}") from error
+
+
+def _csv_number(cell: str, line: int, column: str) -> float:
+    if "," in cell:
+        if not _GROUPED_NUMBER.fullmatch(cell):
+            raise ValueError(f'CSV line {line}, column {column!r}: invalid thousands grouping. '
+                             'Write 1500 or use groups of three in quotes, such as "1,500".')
+        cell = cell.replace(",", "")
+    try:
+        value = float(cell)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value):
+        raise ValueError(f"CSV line {line}, column {column!r}: expected a finite number, such as 1234.5")
+    return value
 
 
 def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
     """Read retained maxima and their one-based starting lines in the source CSV."""
     with path.open(newline="", encoding="utf-8-sig") as stream:
         records = _csv_records(stream)
-        _, header = next(records, (1, []))
-        positions = {}
+        header_line, header = next((item for item in records if any(cell.strip() for cell in item[1])), (1, []))
+        positions: dict[str, int] = {}
         for position, name in enumerate(header):
-            if name in positions:
-                raise ValueError(f"duplicate CSV column {name!r}")
-            positions[name] = position
-        if column not in positions:
-            raise ValueError(f"CSV does not contain column {column!r}")
-        value_column = positions[column]
-        flag_column = positions.get("complete_summer")
+            normalized = name.strip().casefold()
+            if normalized in positions:
+                raise ValueError(f"CSV line {header_line}, column {position + 1}: duplicate header "
+                                 f"{name.strip()!r}. Rename or remove the duplicate column.")
+            positions[normalized] = position
+        value_index = positions.get(column.strip().casefold())
+        if value_index is None:
+            raise ValueError(f"CSV line {header_line}, column {column!r}: the header does not contain this column. "
+                             "Add it or use --column to select the existing peak column.")
+        flag_index = positions.get("complete_summer")
         values: list[SampleRow] = []
         for start_line, row in records:
-            if not row:
-                continue
             if len(row) > len(header):
-                raise ValueError(f"extra CSV fields on line {start_line}: expected {len(header)}, got {len(row)}")
-            if flag_column is not None:
-                if flag_column >= len(row):
-                    raise ValueError(f"missing completeness flag on CSV line {start_line}")
-                normalized = row[flag_column].strip().lower()
-                if normalized == "false":
+                raise ValueError(f'CSV line {start_line}, column {len(header) + 1}: unexpected field. '
+                                 'Remove extra fields or quote thousands separators, such as "1,500".')
+            cell = row[value_index].strip() if value_index < len(row) else ""
+            if not cell and not any(field.strip() for field in row):
+                continue
+            if flag_index is not None:
+                flag = row[flag_index].strip().lower() if flag_index < len(row) else ""
+                if flag == "false":
                     continue
-                if normalized != "true":
-                    raise ValueError(f"invalid completeness flag on CSV line {start_line}")
-            try:
-                value = float(row[value_column])
-            except (IndexError, ValueError) as error:
-                raise ValueError(f"invalid {column!r} value on CSV line {start_line}") from error
-            if not math.isfinite(value):
-                raise ValueError(f"nonfinite {column!r} value on CSV line {start_line}")
+                if flag != "true":
+                    raise ValueError(f"CSV line {start_line}, column 'complete_summer': enter TRUE or FALSE")
+            if not cell:
+                raise ValueError(f"CSV line {start_line}, column {column!r}: missing peak. Enter a finite number.")
+            value = _csv_number(cell, start_line, column)
             values.append(SampleRow(value, start_line))
     return values

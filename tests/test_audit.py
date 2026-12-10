@@ -27,6 +27,15 @@ def test_seeded_audit_reports_grid_and_common_period_adjustment() -> None:
     )
 
 
+def test_calibration_matches_references_scored_in_draw_order() -> None:
+    options = {"periods": [2, 20, 50], "grid": [-3, -0.3, 0, 0.2], "draws": 199, "seed": 17}
+    ordinary = analyze(VALUES, **options)
+    with_demo = analyze(VALUES, **options, include_mismatched=True)
+    assert [row["calibration"] for row in ordinary["periods"]] == [
+        row["calibration"] for row in with_demo["periods"]
+    ]
+
+
 def test_fit_comparison_is_affine_equivariant_and_breaks_record_ties_first() -> None:
     report = analyze([*VALUES, VALUES[-1]], [50], [0.0], draws=99, seed=3)
     shifted = analyze([11 + 1.8 * x for x in [*VALUES, VALUES[-1]]], [50], [0.0], draws=99, seed=3)
@@ -90,6 +99,38 @@ def test_audit_keeps_signed_shift_after_large_representable_translation(scale: i
         score = translated["calibration"][key]
         assert score == pytest.approx(baseline["calibration"][key], rel=0, abs=1e-12)
         assert moved["delta"] == score * moved["parameters_before"]["scale"]
+
+
+@pytest.mark.parametrize(("values", "unit"), [
+    ([-5, -3, -2, 4], 2.0**1021),
+    ([2, 4, 6, 12], 2.0**-1074),
+])
+def test_audit_preserves_ranks_when_input_units_are_extreme(values, unit) -> None:
+    standard = analyze(values, [2], draws=99, seed=17)["periods"][0]
+    converted = [value * unit for value in values]
+    row = analyze(converted, [2], draws=99, seed=17)["periods"][0]
+    assert row["calibration"] == standard["calibration"]
+    for fitted, expected in zip(row["models"], standard["models"]):
+        assert fitted["status"] == "ok"
+        for key in ("before", "after", "delta"):
+            assert fitted[key] == pytest.approx(expected[key] * unit, rel=1e-14, abs=0)
+        assert fitted["support_ok"] == expected["support_ok"]
+
+
+def test_large_record_does_not_erase_variation_in_small_remaining_values() -> None:
+    report = analyze([1e-307, 2e-307, 3e-307, 1e308], [2], draws=19, seed=17)
+    gumbel = report["periods"][0]["models"][0]
+    assert gumbel["status"] == "ok"
+    assert gumbel["after"] == pytest.approx(1.7973467971120203e-307, rel=1e-13, abs=0)
+
+
+@pytest.mark.parametrize(("values", "message"), [
+    ([0, 0, 0, 0], "all block maxima are equal"),
+    ([0, 0, 0, 1000], "all maxima left after removing the record are equal"),
+])
+def test_constant_block_maxima_error_describes_the_missing_variation(values, message) -> None:
+    with pytest.raises(ValueError, match=message + ".*varied maxima"):
+        analyze(values, [50], draws=9, seed=17)
 
 
 def test_default_uses_new_seed_and_explicit_seed_replays_same_reference(
