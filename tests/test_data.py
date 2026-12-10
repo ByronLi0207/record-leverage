@@ -120,7 +120,8 @@ def test_cli_requires_a_complete_rounding_model(tmp_path: Path, capsys) -> None:
     args = [str(sample), "--draws", "19", "--seed", "2", "--rounding-quantum", "0.1"]
     assert main(args) == 2
     assert "require --rounding-quantum" in capsys.readouterr().err
-    assert main([*args, "--reference-location", "0.4", "--reference-scale", "0.3", "--rounding-origin", "0.05"]) == 0
+    assert main([*args, "--reference-location", "0.4", "--reference-scale", "0.3",
+                 "--rounding-origin", "0.05", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["reference_measurement"] == {
         "kind": "nearest", "quantum": 0.1, "location": 0.4, "scale": 0.3, "origin": 0.05,
@@ -159,7 +160,7 @@ def test_block_csv_audits_an_export_with_spaced_headers_and_grouped_peaks(tmp_pa
         "1160,true,checked\r\n"
         '"1,345.75",TRUE,"reviewed\r\nrecord"\r\n'
     ).encode("utf-8-sig"))
-    assert main([str(sample), "--period", "50", "--draws", "19", "--seed", "2"]) == 0
+    assert main([str(sample), "--period", "50", "--draws", "19", "--seed", "2", "--json"]) == 0
     output = capsys.readouterr()
     assert output.err == ""
     report = json.loads(output.out)

@@ -91,7 +91,7 @@ def style_axes(ax, u=1.0, grid_axis="x"):
     ax.set_facecolor("white")
 
 
-def finish(fig, note, source, credit, path):
+def finish(fig, note, source, credit, path, **save_options):
     """Add the optional note, source and credit lines, then save."""
     L = fig._layout
     u = L["u"]
@@ -111,7 +111,7 @@ def finish(fig, note, source, credit, path):
         fig.text(L["left"], y, "Source: " + source, fontsize=8.6 * u, color=COLORS["muted"], family=SANS, va="top")
     if credit:
         fig.text(L["left"], 0.052, credit, fontsize=8.8 * u, fontweight="bold", color=COLORS["ink"], family=SANS, va="top")
-    fig.savefig(path, dpi=fig.dpi, facecolor="white")
+    fig.savefig(path, dpi=fig.dpi, facecolor="white", **save_options)
     plt.close(fig)
 
 

@@ -548,11 +548,10 @@ def make_plot(path: Path, summary: Row) -> None:
         axis.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
         axis.xaxis.label.set(family=SANS, fontsize=10, color=COLORS["dek"])
 
-    finish(fig, note="Open diamonds in the upper plot mark shape midpoints. Bars show ±1.96 evaluation MCSE.",
-           source="validation/study_summary.json and validation/simulation_rates.csv",
-           credit="ByronLi0207/record-leverage", path=path.with_suffix(".png"))
     with StringIO() as svg:
-        fig.savefig(svg, format="svg", metadata={"Date": None}, facecolor="white")
+        finish(fig, note="Open diamonds in the upper plot mark shape midpoints. Bars show ±1.96 evaluation MCSE.",
+               source="validation/study_summary.json and validation/simulation_rates.csv",
+               credit="ByronLi0207/record-leverage", path=svg, format="svg", metadata={"Date": None})
         clean_svg = "\n".join(line.rstrip() for line in svg.getvalue().splitlines()) + "\n"
     path.write_text(clean_svg, encoding="utf-8")
 

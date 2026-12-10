@@ -25,7 +25,7 @@ def test_daily_audit_uses_complete_blocks_and_matches_independent_fits(
     source.write_bytes(content.encode("utf-8-sig"))
 
     assert main([str(source), "--daily", "--column", "flow", "--season-months", "2-2",
-                 "--period", "50", "--shape", "0", "--draws", "19", "--seed", "2"]) == 0
+                 "--period", "50", "--shape", "0", "--draws", "19", "--seed", "2", "--json"]) == 0
     output = capsys.readouterr()
     assert output.err == ""
     report = json.loads(output.out)
@@ -84,7 +84,7 @@ def test_default_calendar_and_cross_year_season(
     )
     assert main([str(source), "--daily", "--date-column", "day", "--column", "flow", *season,
                  "--min-coverage", "0.002", "--period", "50", "--shape", "0", "--draws", "9",
-                 "--seed", "2"]) == 0
+                 "--seed", "2", "--json"]) == 0
     output = capsys.readouterr()
     assert output.err == ""
     daily = json.loads(output.out)["daily"]
@@ -103,7 +103,7 @@ def test_daily_season_ignores_out_of_season_readings(
         encoding="utf-8",
     )
     assert main([str(source), "--daily", "--season-months", "5-5", "--min-coverage", "0.03",
-                 "--period", "50", "--shape", "0", "--draws", "19", "--seed", "1"]) == 0
+                 "--period", "50", "--shape", "0", "--draws", "19", "--seed", "1", "--json"]) == 0
     output = capsys.readouterr()
     assert output.err == ""
     report = json.loads(output.out)
@@ -156,9 +156,7 @@ def test_daily_text_shows_coverage_when_gev_fit_is_unavailable(
                  "--period", "50", "--shape", "0", "--draws", "19", "--seed", "1", "--text"]) == 0
     output = capsys.readouterr()
     assert output.err == ""
-    assert output.out.splitlines()[:3] == [
-        "Daily coverage: 4 of 5 blocks retained (months 2-2, minimum 0.03).",
-        "  Excluded block 2021: 0/28 days present.",
-        "4 block maxima. The record is 2 (line 5 of the file, 2023-02-01, block 2023).",
-    ]
-    assert "GEV references not computed" in output.out
+    assert "Daily coverage: 4 of 5 blocks retained (months 2-2, minimum 0.03)." in output.out
+    assert "Excluded block 2021: 0/28 days present." in output.out
+    assert f"Record 2 at {source}:5, 2023-02-01, block 2023 (4 block maxima)." in output.out
+    assert "largest GEV rank unavailable" in output.out

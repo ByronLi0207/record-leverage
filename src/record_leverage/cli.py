@@ -1,10 +1,11 @@
-"""Command-line entry point for the Record Leverage audit."""
+"""Compare return levels with and without the largest value in a CSV."""
 
 from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -14,13 +15,67 @@ from .daily import read_daily_blocks
 from .data import read_sample_rows
 
 
-def _summary(report: dict) -> str:
-    """Describe the report in a few lines of text."""
+def _support_warnings(model: dict) -> list[str]:
+    warnings = []
+    for flag, key, sample in (
+        ("support_ok", "before", "with the record"),
+        ("withheld_support_ok", "after", "without the record"),
+    ):
+        if model[flag] is not False:
+            continue
+        parameters = model[f"parameters_{key}"]
+        shape = parameters["shape"]
+        if shape > 0:
+            side = "lower"
+            limit = parameters["location"] - parameters["scale"] / shape
+        else:
+            side = "upper"
+            limit = model[f"endpoint_{key}"]
+        bound = f"{side} limit"
+        if limit is not None and math.isfinite(limit):
+            bound += f" {limit:.6g}"
+        warnings.append(f"Fit {sample}: {bound} excludes at least one observation.")
+    return warnings
+
+
+def _summary(report: dict, csv: Path) -> str:
     lines = []
-    block_unit = "block"
-    source = f"line {report['record_csv_line']} of the file"
-    if daily := report.get("daily"):
-        block_unit = "year"
+    daily = report.get("daily")
+    block_unit = "year" if daily else "block"
+    for period in report["periods"]:
+        lines.append(f"{period['period']:g}-{block_unit} return levels with and without the record")
+        for model in period["models"]:
+            if model["status"] == "unavailable":
+                lines.append(f"  {model['label']}: not fitted ({model['reason']})")
+                continue
+            before, after, delta = model["before"], model["after"], model["delta"]
+            magnitude = max(abs(before), abs(after), abs(delta))
+            number_format = ".2e" if 0 < magnitude < 0.005 or magnitude >= 1e12 else ".2f"
+            descriptive = model["status"] == "descriptive"
+            note = " (descriptive only)" if descriptive else ""
+            lines.append(f"  {model['label']}: {before:{number_format}} and {after:{number_format}}, "
+                         f"change {delta:+{number_format}}{note}")
+            if descriptive:
+                lines.extend(f"    {warning}" for warning in model["reason"].splitlines())
+
+        calibration = period["calibration"]
+        gumbel_rank = calibration["gumbel_p"]
+        gumbel = "unavailable" if gumbel_rank is None else f"{gumbel_rank:.4f}"
+        largest_rank = calibration["gev_grid_max_p"]
+        gev = "unavailable"
+        if largest_rank is not None:
+            shapes = calibration["grid_shapes"]
+            grid = (f"shape {shapes[0]:g}" if len(shapes) == 1
+                    else f"tested shapes {min(shapes):g} to {max(shapes):g}")
+            note = ", descriptive only" if period["models"][1]["status"] == "descriptive" else ""
+            gev = f"{largest_rank:.4f} ({grid}{note})"
+        lines.append(f"  Reference ranks: Gumbel {gumbel}, largest GEV rank {gev}.")
+
+    source = f"{csv}:{report['record_csv_line']}"
+    if daily:
+        source += f", {report['record_date']}, block {report['record_block_year']}"
+    lines.append(f"Record {report['record_value']:g} at {source} ({report['n']} block maxima).")
+    if daily:
         start, end = daily["season_months"]
         blocks = daily["blocks"]
         lines.append(f"Daily coverage: {report['n']} of {len(blocks)} blocks retained "
@@ -29,34 +84,10 @@ def _summary(report: dict) -> str:
             if not block["included"]:
                 lines.append(f"  Excluded block {block['year']}: "
                              f"{block['observed_days']}/{block['expected_days']} days present.")
-        source += f", {report['record_date']}, block {report['record_block_year']}"
-    lines.append(f"{report['n']} block maxima. The record is {report['record_value']:g} ({source}).")
-    for period in report["periods"]:
-        lines.append(f"{period['period']:g}-{block_unit} return level, with the record and without it:")
-        for model in period["models"]:
-            if model["status"] != "ok":
-                lines.append(f"  {model['label']}: not fitted ({model['reason']})")
-                continue
-            note = ""
-            if not model["support_ok"]:
-                if model["parameters_before"]["shape"] > 0:
-                    note = "  [fitted lower limit is above the smallest observation]"
-                else:
-                    note = "  [fitted upper limit is below the record]"
-            before, after, delta = model["before"], model["after"], model["delta"]
-            magnitude = max(abs(before), abs(after), abs(delta))
-            number_format = ".2e" if 0 < magnitude < 0.005 or magnitude >= 1e12 else ".2f"
-            lines.append(f"  {model['label']}: {before:{number_format}} and {after:{number_format}}, "
-                         f"change {delta:+{number_format}}{note}")
-        calibration = period.get("calibration")
-        if calibration:
-            ranks = [rank for rank in calibration["gev_grid_p"] if rank is not None]
-            shapes = calibration["grid_shapes"]
-            lines.append("  Share of simulated series of this length with a change at least as large:")
-            gumbel = "not computed" if calibration["gumbel_p"] is None else f"{calibration['gumbel_p']:.4f}"
-            gev = (f"{min(ranks):.4f} to {max(ranks):.4f} over shapes {min(shapes):g} to {max(shapes):g}"
-                   if ranks else "not computed")
-            lines.append(f"    Gumbel reference {gumbel}; GEV references {gev}")
+    lines.append("Ranks count changes at least as large after dividing each series' signed change "
+                 "(with minus without) by its full-fit scale.")
+    lines.append("The reference assumes independent blocks, a stationary model and a GEV shape on the prespecified grid.")
+    lines.append("See docs/results.md for how to read the ranks.")
     return "\n".join(lines)
 
 
@@ -68,27 +99,31 @@ def _season_months(value: str) -> tuple[int, int]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog="See docs/results.md for rounded references.")
     parser.add_argument("csv", type=Path, help="CSV with ordered block maxima, or daily readings with --daily")
     parser.add_argument("--column", help="numeric column name (default: maximum_c, or value with --daily)")
-    parser.add_argument("--daily", action="store_true", help="form block maxima from dated daily readings")
-    parser.add_argument("--date-column", help="date column with --daily (default: date)")
-    parser.add_argument("--season-months", type=_season_months, metavar="START-END",
-                        help="inclusive months with --daily, including across New Year (default: 1-12)")
-    parser.add_argument("--min-coverage", type=float, metavar="FRACTION",
-                        help="minimum fraction of block days present with --daily (default: 1)")
     parser.add_argument("--period", type=float, action="append", help="return period (repeatable)")
-    parser.add_argument("--shape", type=float, action="append",
-                        help="generate at this GEV shape (repeatable, use --shape=-0.3 for negatives)")
-    parser.add_argument("--draws", type=int, default=DRAW_COUNT, help="reference draws per shape")
-    parser.add_argument("--seed", type=int, help="replay a fixed reference seed (default: a fresh random seed)")
-    parser.add_argument("--show-mismatched", action="store_true",
-                        help="show a deliberately mismatched reference rank as a demonstration only")
-    parser.add_argument("--rounding-quantum", type=float, help="measurement step for a rounded reference")
-    parser.add_argument("--reference-location", type=float, help="known latent location for a rounded reference")
-    parser.add_argument("--reference-scale", type=float, help="known latent scale for a rounded reference")
-    parser.add_argument("--rounding-origin", type=float, help="measurement grid origin (default: 0)")
-    parser.add_argument("--text", action="store_true", help="print a short summary instead of JSON")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", dest="output", action="store_const", const="json",
+                        help="print the full report as JSON")
+    output.add_argument("--text", dest="output", action="store_const", const="text",
+                        help="print the short summary (default)")
+    daily = parser.add_argument_group("daily readings")
+    daily.add_argument("--daily", action="store_true", help="form block maxima from dated daily readings")
+    daily.add_argument("--date-column", help="date column (default: date)")
+    daily.add_argument("--season-months", type=_season_months, metavar="START-END",
+                       help="inclusive months, including across New Year (default: 1-12)")
+    daily.add_argument("--min-coverage", type=float, metavar="FRACTION",
+                       help="minimum fraction of block days present (default: 1)")
+    reference = parser.add_argument_group("simulated references")
+    reference.add_argument("--shape", type=float, action="append",
+                           help="GEV shape to test (repeatable, use --shape=-0.3 for negatives)")
+    reference.add_argument("--draws", type=int, default=DRAW_COUNT, help="reference draws per shape")
+    reference.add_argument("--seed", type=int, help="replay a fixed reference seed (default: fresh random seed)")
+    parser.add_argument("--rounding-quantum", type=float, help=argparse.SUPPRESS)
+    parser.add_argument("--reference-location", type=float, help=argparse.SUPPRESS)
+    parser.add_argument("--reference-scale", type=float, help=argparse.SUPPRESS)
+    parser.add_argument("--rounding-origin", type=float, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
         measurement = None
@@ -115,8 +150,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ValueError("--date-column, --season-months and --min-coverage require --daily")
             rows = read_sample_rows(args.csv, args.column if args.column is not None else "maximum_c")
         report = analyze([row.value for row in rows], args.period or PERIODS, args.shape or SHAPES,
-                         draws=args.draws, seed=args.seed, include_mismatched=args.show_mismatched,
-                         measurement=measurement)
+                         draws=args.draws, seed=args.seed, measurement=measurement)
+        for period in report["periods"]:
+            for model in period["models"]:
+                if warnings := _support_warnings(model):
+                    model["status"] = "descriptive"
+                    model["reason"] = "\n".join(warnings)
         report["record_csv_line"] = rows[report["record_index"]].line
         if blocks is not None:
             year, peak = retained[report["record_index"]]
@@ -138,7 +177,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     for block in blocks
                 ],
             }
-        print(_summary(report) if args.text else json.dumps(report, indent=2, allow_nan=False))
+        print(json.dumps(report, indent=2, allow_nan=False) if args.output == "json" else _summary(report, args.csv))
     except (OSError, ValueError, RuntimeError) as error:
         print(f"record-leverage: {error}", file=sys.stderr)
         return 2

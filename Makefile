@@ -1,4 +1,4 @@
-.DEFAULT_GOAL := all
+.DEFAULT_GOAL := test
 .PHONY: all sync results figures test browser
 
 export UV_CACHE_DIR := $(CURDIR)/.work/uv-cache

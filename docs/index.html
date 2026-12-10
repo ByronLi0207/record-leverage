@@ -30,7 +30,7 @@
     <p id="case-intro">The Kamloops series compares heat return levels with the record summer included and withheld.</p>
     <p id="status-text" role="status"></p>
 
-    <p id="load-error" role="alert" hidden>The generated case or simulation data could not be loaded. Run <code>make all</code> from the repository.</p>
+    <p id="load-error" role="alert" hidden>The saved case or simulation data could not be loaded. See the <a href="#reproduce">command-line instructions</a>.</p>
     <noscript>Enable JavaScript to switch return periods and read the corresponding tables.</noscript>
     <figure id="comparison" class="wide case-figure" aria-describedby="return-caption">
       <div class="controls">
@@ -99,7 +99,8 @@
     <p>A full fit whose support excludes the measured record needs review before its return levels can inform risk decisions. The bootstrap intervals are pointwise and conditional on each fit, with coverage that can differ from its nominal level. Operational thresholds and attribution require separate evidence.</p>
 
     <h2 id="reproduce">Reproduce</h2>
-    <p>Run the same period scan and seed as the archived case. Use <code>make all</code> to rebuild and verify the case and simulations.</p>
+    <p>Follow the <a href="https://github.com/ByronLi0207/record-leverage/blob/main/README.md#use">README quick start</a> to run the Kamloops example. The page also shows two maximum-likelihood GEV fits, one stationary and one with a location trend.</p>
+    <p>To repeat the archived three-period scan, run these commands from the repository root.</p>
     <pre><code id="archive-cli"></code></pre>
     <p>The case data are in <code>validation/case.json</code>, and the simulation results are in <code>validation/study_summary.json</code>. The method derivation and assumptions are in <code>paper/note.md</code>.</p>
 
@@ -108,7 +109,7 @@
       <li>Environment and Climate Change Canada. <a id="source-link" href="https://open.canada.ca/data/en/dataset/fa10c7d6-2308-4d13-9db6-60686c86646a">Canadian Homogenized Surface Air Temperatures, version 3.1</a>. <a id="license-link" href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>.</li>
       <li><a href="case-data.js">Case data used by this page</a> and <a href="study-data.js">simulation data used by this page</a>.</li>
     </ul>
-    <footer>MIT licence. Citation details are in <code>CITATION.cff</code>. <a href="#main">Back to the article</a>.</footer>
+    <footer>MIT licence. <a href="#main">Back to the article</a>.</footer>
   </main>
 </body>
 </html>

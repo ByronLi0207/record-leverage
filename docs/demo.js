@@ -66,13 +66,17 @@
       <caption>Table 2. Case calibration by generating shape.</caption>
       <thead><tr><th scope="col">Shape ξ</th><th scope="col">Right-tail p-value</th></tr></thead>
       <tbody>${points.join("")}</tbody></table>`;
-    const conclusion = calibration.gev_grid_max_p <= study.settings.alpha
-      ? `The maximum grid rank flags this shift at the ${nominalAlert} level.`
-      : `The maximum grid rank is above the ${nominalAlert} threshold.`;
+    const model = entry.models.find((model) => model.id === "gev-lmom");
+    let conclusion;
+    if (!model.support_ok || !model.withheld_support_ok) {
+      conclusion = "A fitted limit excludes observations. Treat the GEV shift and ranks as descriptive.";
+    } else if (calibration.gev_grid_max_p <= study.settings.alpha) {
+      conclusion = `The maximum grid rank flags this shift at the ${nominalAlert} level.`;
+    } else {
+      conclusion = `The maximum grid rank is above the ${nominalAlert} threshold.`;
+    }
     const controlling = calibration.grid_shapes.filter((_, i) => calibration.gev_grid_p[i] === calibration.gev_grid_max_p);
-    const fitsRecord = entry.models.find((model) => model.id === "gev-lmom").support_ok;
-    const supportNote = fitsRecord ? "" : " The GEV L-moment fit excludes the record from its support.";
-    byId("shape-notes").textContent = `The maximum occurs at ξ = ${controlling.map(signedShape).join(", ")}. ${conclusion}${supportNote} Each shape uses ${number(calibration.reference_draws)} simulations.`;
+    byId("shape-notes").textContent = `The maximum occurs at ξ = ${controlling.map(signedShape).join(", ")}. ${conclusion} Each shape uses ${number(calibration.reference_draws)} simulations.`;
   }
 
   function render(period) {

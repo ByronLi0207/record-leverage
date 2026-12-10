@@ -1,6 +1,6 @@
 # Bootstrap coverage for GEV return levels
 
-The earlier study found that nominal 95% percentile intervals covered the true 50-year return level in 86.9%–90.0% of simulated series. Every missed true level was above its interval. That study used 199 bootstrap draws per fit and also tested paired-shift ranges on independent series. This study compares three ways to form bootstrap level intervals with the revised likelihood fitter. The earlier code is available at commit `e7e0f9337a39`, with counts archived in the [earlier results](mle_interval_study_r3.json).
+The earlier study found that nominal 95% percentile intervals covered the true 50-year return level in 86.9%–90.0% of simulated series. Every missed true level was above its interval. That study used 199 bootstrap draws per fit and also tested paired-shift ranges on independent series. This study compares three ways to form bootstrap level intervals with the revised likelihood fitter. The earlier code and [results](https://github.com/ByronLi0207/record-leverage/blob/e7e0f9337a39e2ad5484cf9021d6e90f8175c481/validation/mle_interval_study.json) are at commit `e7e0f9337a39`.
 
 ## Simulation design
 

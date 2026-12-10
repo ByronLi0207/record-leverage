@@ -1,6 +1,6 @@
 # Record Leverage: results and reference
 
-The Kamloops case, the simulation checks, the Python interface and related work. The numbers on this page are checked against the result files by `tests/test_reported_results.py`.
+The Kamloops case, the simulation checks, the Python interface and related work.
 
 Record Leverage measures how much the hottest observed summer changes a fitted heat return level. In 6,000 simulated Gumbel series, the **50-year** diagnostic at a nominal 5% level gave **4.87%** false alerts with a fixed reference that reselected the hottest summer. The deliberately mismatched fixed reference deleted an arbitrary summer and gave **99.55%**. [Interactive case](index.html) · [Simulation study](../validation/PERFORMANCE.md)
 
@@ -8,12 +8,12 @@ Record Leverage measures how much the hottest observed summer changes a fitted h
 
 ```sh
 uv run --locked record-leverage validation/kamloops-summer-maxima.csv \
-  --period 20 --period 50 --period 100 --seed 26012021
+  --period 20 --period 50 --period 100 --seed 26012021 --json
 ```
 
-This command replays the archive's three-period scan. A single `--period` requests pointwise calibration. The CSV accepts one finite block maximum per row in the named column, ordered by time, with unique column names. Provide a valid `complete_summer` flag on every row when that column is present. Malformed quotes or extra fields report the record's starting line. The zero-based `record_index` addresses retained maxima, and `record_csv_line` gives the one-based line in the source file. A failed model reports `status: "unavailable"` and a reason. [Python API example](#python-api)
+This command replays the archive's three-period scan. A single `--period` requests pointwise calibration. The CSV accepts one finite block maximum per row in the named column, ordered by time, with unique column names. Provide a valid `complete_summer` flag on every row when that column is present. Malformed quotes or extra fields report the record's starting line. The zero-based `record_index` addresses retained maxima, and `record_csv_line` gives the one-based line in the source file. In CLI JSON, `status: "unavailable"` identifies a failed comparison and `status: "descriptive"` identifies a computed comparison with a fitted limit that excludes an observation used in either fit. Both report a reason. [Python API example](#python-api)
 
-Each run draws a fresh reference by default and returns its `reference_seed`. Pass that value to `--seed` to replay the same reference with the same analysis settings. Large seeds are written as decimal strings so they survive JavaScript JSON parsing. The JSON labels fresh and replayed references in `reference_sampling`. `--show-mismatched` adds a separate `demonstration` object labeled `valid_for_alerts: false`.
+Each run draws a fresh reference by default. Use `--json` to see its `reference_seed` and pass that value to `--seed` to replay the same reference with the same analysis settings. Large seeds are written as decimal strings so they survive JavaScript JSON parsing. The JSON labels fresh and replayed references in `reference_sampling`.
 
 For observations recorded on a known measurement grid, pass `--rounding-quantum`, `--reference-location` and `--reference-scale` together. Pass `--rounding-origin` when the grid is offset from zero. The reference applies the same nearest-bin rule, with half-step ties to even. For the Gumbel rank in this mode, integer cross-products preserve ties between equivalent bin scores. The location and scale must be known or fixed by the null for the exchangeability argument. Data-fitted nuisance values give a descriptive sensitivity calculation. [Exact Gumbel comparison](../paper/note.md) · [Rounding experiments](../validation/CALIBRATION_SCOPE.md)
 
@@ -23,7 +23,7 @@ Open `docs/index.html` from a checkout to explore the case offline.
 
 For ordered block maxima, estimate the Gumbel or GEV parameters by L-moments. Remove the largest value, breaking ties by input order, then fit again. The number shown in temperature units is the full-fit return level minus the withheld-fit return level. The calibrated diagnostic divides that signed shift by the full-fit scale. The return level for period `T` is the model quantile at `1 − 1/T`. [Formulas and derivation](../paper/note.md)
 
-In each stationary simulation, find that sample's own maximum and run the same two fits. At a fixed shape the statistic is invariant to location and positive scale changes. With a correct generating shape and a freshly drawn reference independent of the observation, the scores are exchangeable. Count ties in the upper tail and include the observation when computing the rank, `(1 + count(reference scores ≥ observed score)) / (B + 1)`. Invalid simulated scores count conservatively in the upper tail. An invalid observed fit prevents an alert for its model. [Calibration proof and assumptions](../paper/note.md)
+In each stationary simulation, find that sample's own maximum and run the same two fits. At a fixed shape the statistic is invariant to location and positive scale changes. With a correct generating shape and a freshly drawn reference independent of the observation, the scores are exchangeable. Count ties in the upper tail and include the observation when computing the rank, `(1 + count(reference scores ≥ observed score)) / (B + 1)`. Unavailable simulated scores count conservatively in the upper tail. A comparison whose score is unavailable has no rank. The score remains defined when a fitted limit excludes an observation, and the CLI reports that comparison and its rank as descriptive. [Calibration proof and assumptions](../paper/note.md)
 
 The maximum rank over a prespecified shape grid controls the test over that finite null family. The preview also reports a Bonferroni rank for inspecting the prespecified return periods as a group. Midpoint simulations probe behavior between the grid points empirically. A result that is typical under a long-tailed reference can still be influential on the temperature scale. [Calibration and detection study](../validation/PERFORMANCE.md)
 
@@ -44,7 +44,7 @@ The case uses **70 complete summers** and includes the **47.3°C** record in the
 
 The step model uses eight complete post-switch summers, seven after deletion. Treating the observed peaks from three incomplete summers as if they were the true maxima gives a **+2.839°C** shift. Those peaks are lower bounds on the missing seasonal maxima. [Station-source sensitivity](../validation/STRESS_SCOPE.md)
 
-Across the preset shape points the GEV L-moment reference ranks for the 50-year level range from **0.010% to 95.55%**. The largest rank is **95.55%**, so the fixed-grid procedure gives no alert at the 5% level. The largest rank occurs at shape +0.45, whose stationary log likelihood is 20.19 units below the best constrained fit. The strongest likelihood among the grid points occurs at −0.15, just 0.39 units below the best fit. The profile is descriptive and leaves the prespecified calibration grid intact. [Reference ranks, resolution and profile](../validation/case.json)
+Across the preset shape points the GEV L-moment reference ranks for the 50-year level range from 0.010% to 95.55%. The largest rank is 95.55%, above the nominal 5% threshold. The shift and ranks are descriptive because the full fit excludes the record. The largest rank occurs at shape +0.45, whose stationary log likelihood is 20.19 units below the best constrained fit. The strongest likelihood among the grid points occurs at −0.15, just 0.39 units below the best fit. The profile leaves the prespecified calibration grid intact. [Reference ranks, resolution and profile](../validation/case.json)
 
 ### Numerical and simulation checks
 
@@ -54,7 +54,7 @@ Across the preset shape points the GEV L-moment reference ranks for the 50-year 
 - At the off-grid shape +0.49, the default grid's false-alert rate was **7.270%** for the archived bank and **6.472%** for a separate bank. The extended grid, rounded-reference experiments and a trimmed L-moment maximum comparison quantify the effects of tail shape and measurement resolution. [Calibration scope](../validation/CALIBRATION_SCOPE.md)
 - In three stationary L-moment settings, the displayed level intervals covered **92.2%–95.5%** and simulated ranges covered independent shifts **83.6%–93.0%** of the time. In the likelihood follow-up, the nominal 95% percentile intervals covered **86.2%–90.0%**. Basic intervals modestly improved observed coverage to **88.1%–91.2%**. The case retains the percentile intervals with an explicit nominal label. [L-moment coverage](../validation/INTERVAL_STUDY.md) · [Likelihood interval comparison](../validation/MLE_INTERVAL_STUDY.md)
 - In the prespecified 1961–2023 external check, the GEV L-moment 50-year shifts were **+0.639°C** for Vancouver's joined airport series and **+0.821°C** for Prince George. The default grid gave **0/6,000** alerts in each endpoint-preserving simulation conditional on the station's fitted shape. [External results](../validation/EXTERNAL_CHECK.md) · [Prespecified plan](../validation/EXTERNAL_PLAN.md)
-- The static browser renders values generated by the package. The parity check compares charts, ranks, the support warning, and control states to independently loaded result files. [Browser check](../validation/browser-check.json) · [Reproduction index](../validation/README.md)
+- Run `make browser` to check the case page's period picker, displayed values, fit warnings and narrow-screen table scrolling. [Reproduction index](../validation/README.md)
 
 ## Limitations
 
@@ -64,7 +64,7 @@ The exact rank argument averages jointly over the sample and independent referen
 
 With `uv`, Node.js and Chrome or Chromium available, run `make all`. The lockfile installs the environment and the included, checksum-verified station member supplies the offline data input. The command rebuilds the case, simulation, and static artifacts, then runs the package and browser checks. Set `CHROME_BIN` if the browser executable needs an explicit path. `make results` rebuilds the numerical and static results without launching a browser. [Reproduction and output files](../validation/README.md)
 
-The project figures can also be regenerated from the validated results using `make figures`. [Portfolio cover](cover.png)
+Use `make figures` to redraw the figures from the existing results.
 
 ## Python API
 
@@ -83,6 +83,13 @@ for row in report["periods"][0]["models"]:
 `fit_lmom` and `fit_mle` return a fit with `return_level`, `upper_endpoint` and `support_contains` methods. The optional numeric time coordinate in `fit_mle` adds a linear location term. The default return level is at time zero. The likelihood optimizer bounds the shape, compares converged starts including any supplied warm start, and checks the support in standardized coordinates. The public `analyze` call uses the L-moment diagnostic and takes explicit periods, shape points, draws and seed. [Technical note](../paper/note.md)
 
 To match a prespecified measurement grid, pass `measurement=RoundedReference(quantum, location, scale, origin)` to `analyze`. Import `RoundedReference` from `record_leverage`. [Rank and rounding assumptions](../paper/note.md)
+
+To see the effect of selecting the wrong reading in each simulated series, request the demonstration in Python. The deliberately mismatched rank deletes the first observation from each simulated series. The returned `demonstration` marks it as invalid for alerts.
+
+```python
+report = analyze(maxima, periods=[50], seed=26012021, include_mismatched=True)
+print(report["periods"][0]["demonstration"])
+```
 
 ## Related work
 
