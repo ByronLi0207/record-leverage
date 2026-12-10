@@ -6,22 +6,40 @@ Record Leverage measures how much a record peak changes a fitted return level. S
 
 Run these commands from the repository root with the installation environment active. [Installation](../README.md#install) · [Quick start](../README.md#use)
 
+For a flood example, use the [bundled Potomac peaks](case-potomac.md#try-the-bundled-peaks).
+
 ### Read the 50-year comparison
 
 The temperature example is Kamloops, British Columbia, whose record of 47.3°C was set in June 2021. The same diagnostic can be used for other block maxima, such as peak river discharge.
 
-The blocks in this example are years, and the levels and raw changes are in °C. The Gumbel rank of 0.0626 compares the scaled change with records removed from simulated Gumbel series. The GEV comparison uses the largest rank across the tested shapes.
+The blocks in this example are years. Removing the record lowers the Gumbel 50-year level by 0.67°C. The Gumbel rank of 0.0626 means about 6% of the simulated Gumbel series had a scaled change at least as large. The GEV comparison uses the largest rank across the tested shapes.
 
 The GEV fit to all 70 years puts its upper limit below the 47.3°C record. When either fit excludes an observation used in that fit, treat its comparison and reference rank as descriptive.
 
 ### Compare several return periods
+
+The default periods are 20, 50 and 100 blocks.
+
+```sh
+record-leverage validation/kamloops-summer-maxima.csv --seed 26012021 --json
+```
+
+Use `--period` to list the periods explicitly.
 
 ```sh
 record-leverage validation/kamloops-summer-maxima.csv \
   --period 20 --period 50 --period 100 --seed 26012021 --json
 ```
 
-This command replays the archived three-period scan. In each period's `calibration` object, `gev_bonferroni_p` gives the GEV rank adjusted across the requested periods. A single `--period` requests pointwise calibration.
+Both commands replay the archived three-period scan. These values come from `periods` in the JSON output.
+
+| `period` | `gumbel_p` | `gev_grid_max_p` | `gev_bonferroni_p` |
+| ---: | ---: | ---: | ---: |
+| 20.0 | 0.0626 | 0.9063 | 1.0 |
+| 50.0 | 0.0626 | 0.9555 | 1.0 |
+| 100.0 | 0.0626 | 0.9776 | 1.0 |
+
+The ranks are in each period's `calibration` object. `gev_bonferroni_p` gives the GEV rank adjusted across the requested periods. A single `--period` requests pointwise calibration. The GEV ranks here are descriptive because the fit excludes an observation.
 
 ### Prepare a CSV of peaks
 
@@ -35,7 +53,21 @@ The CSV accepts one finite block maximum per row in the named column, ordered by
 
 ### Replay the simulations
 
-Use `--draws` to set the number of simulated series per reference.
+Use `--draws` to set the number of simulated series per reference. This run uses 999 draws and replays seed 17.
+
+```sh
+record-leverage validation/kamloops-summer-maxima.csv --period 50 --draws 999 --seed 17
+```
+
+The output begins with the two fitted levels and their reference ranks.
+
+```text
+50-block return levels with and without the record
+  Gumbel · L-moments: 43.09 and 42.42, change +0.67
+  GEV · L-moments: 41.73 and 40.60, change +1.14 (descriptive only)
+    Fit with the record: upper limit 44.2167 excludes at least one observation.
+  Reference ranks: Gumbel 0.0660, largest GEV rank 0.9560 (tested shapes -0.45 to 0.45, descriptive only).
+```
 
 Each run draws a fresh reference by default. Use `--json` to see its `reference_seed` and pass that value to `--seed` to replay the same reference with the same analysis settings. Large seeds are written as decimal strings so they survive JavaScript JSON parsing. The JSON labels fresh and replayed references in `reference_sampling`.
 

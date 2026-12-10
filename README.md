@@ -36,41 +36,32 @@ The reference assumes independent blocks, a stationary model and a GEV shape on 
 See docs/results.md for how to read the ranks.
 ```
 
-Each block is one year, and the Gumbel 50-year level falls by 0.67°C when you remove the record.
-About 6% of the simulated Gumbel series had a scaled change at least as large.
-The GEV fit puts its upper limit below the record, so its change and rank are descriptive.
+See [how to read the 50-year comparison](docs/results.md#read-the-50-year-comparison).
 
 ## More commands
 
+Run these commands from the cloned repository root with the installation environment active.
+
 | Task | Command | Guide |
 | --- | --- | --- |
-| Compare several return periods in JSON | `record-leverage validation/kamloops-summer-maxima.csv --period 20 --period 50 --period 100 --seed 26012021 --json` | [Several periods](docs/results.md#compare-several-return-periods) |
+| Compare return periods in JSON | `record-leverage validation/kamloops-summer-maxima.csv --seed 26012021 --json` | [Several periods](docs/results.md#compare-several-return-periods) |
+| Check the Potomac record flood | `record-leverage examples/potomac-peaks.csv --column peak_cfs --period 50 --seed 17` | [Potomac flood peaks](docs/case-potomac.md#try-the-bundled-peaks) |
 | Set the draw count and seed | `record-leverage validation/kamloops-summer-maxima.csv --period 50 --draws 999 --seed 17` | [Simulations](docs/results.md#replay-the-simulations) |
-| Find seasonal peaks in daily readings | `record-leverage examples/daily-river-flow.csv --daily --column flow_cfs --date-column date --season-months 2-2 --min-coverage 0.9 --period 50 --draws 999 --seed 17` | [Daily readings](docs/results.md#find-peaks-in-daily-readings) |
-| Export a monthly report on annual peaks | `record-leverage examples/monthly-peaks.csv --column 'Peak Flow (cfs)' --station-column station_no --year-column 'Water Year' --date-column 'Peak Date' --period 50 --period 100 --seed 17 --units cfs --source 'Synthetic annual peak example' --handoff review.md` | [Monthly report](docs/results.md#export-a-monthly-report-on-annual-peaks) |
-| Include qualifiers and screening exclusions | `record-leverage examples/screened-river-peaks.csv --column peak_flow --station-column station_id --year-column water_year --date-column peak_date --exclusions-csv examples/river-peak-exclusions.csv --period 50 --period 100 --seed 17 --units cfs --source 'Synthetic river peaks' --handoff screened-review.md` | [Screened peaks](docs/results.md#include-qualifiers-and-screening-exclusions) |
+
+The [usage guide](docs/results.md#command-line-example) has full commands and sample output.
 
 ## Input
 
-- Use a UTF-8 CSV with one row per block in time order.
-- Include at least four finite maxima. Two distinct values must remain after removing the record.
-- The default peak column is `maximum_c`. For a column named `peak_m3s`, use `--column peak_m3s`. Header matching ignores case and surrounding spaces.
-- Use a decimal point. Quote numbers with thousands separators, such as `"1,234.5"`.
-- If there is a `complete_summer` column, use `TRUE` to include a row and `FALSE` to skip it.
+Use a UTF-8 CSV with one row per block in time order. [Input rules](docs/results.md#prepare-a-csv-of-peaks)
 
 ## Limits
 
-- Use this diagnostic to judge how sensitive a fit is to one observation.
-- The simulated references assume independent, stationary blocks.
-- GEV calibration applies to the tested shapes.
-- A fresh independent simulation reference is needed for the exact rank argument.
-- If either fit excludes a point it used, treat the change and rank as descriptive.
+The simulated references assume independent, stationary blocks. [Calibration limits](docs/results.md#limitations)
 
 ## More
 
-- [docs/results.md](docs/results.md): the Kamloops case in full, the simulation checks and the Python interface.
-- [Potomac flood peaks](docs/case-potomac.md) show how to check the effect of a record flood.
-- [paper/note.md](paper/note.md): the method.
+- [Full Kamloops case](docs/results.md#kamloops-case), [simulation checks](docs/results.md#numerical-and-simulation-checks) and [Python API](docs/results.md#python-api).
+- [Method](paper/note.md).
 - Open `docs/index.html` in a browser to explore the four Kamloops fits. On macOS, run `open docs/index.html`. [Case HTML source](docs/index.html)
 
 ## Tests

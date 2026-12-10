@@ -7,6 +7,26 @@ The sample covers water years 1895–2025. It excludes the 1889 peak, which pred
 
 Downloaded 2026-12-10 from the USGS Peaks API. The USGS data are in the U.S. public domain. [Reuse policy](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits) · [Prepared CSV](../examples/potomac-peaks.csv)
 
+## Try the bundled peaks
+
+Run this from the cloned repository root with the [installation environment](../README.md#install) active. The levels are in cfs and each block is one water year.
+
+```sh
+record-leverage examples/potomac-peaks.csv --column peak_cfs --period 50 --seed 17
+```
+
+The output begins with the fitted levels and identifies the record.
+
+```text
+50-block return levels with and without the record
+  Gumbel · L-moments: 281085.61 and 267278.73, change +13806.89
+  GEV · L-moments: 315847.55 and 290250.51, change +25597.04
+  Reference ranks: Gumbel 0.0302, largest GEV rank 0.8998 (tested shapes -0.45 to 0.45).
+Record 480000 at examples/potomac-peaks.csv:43 (131 block maxima).
+```
+
+Use the full example below to include dates and water years in a CSV summary.
+
 ## Prepare the peaks
 
 After [installing the tool](../README.md#install), keep the environment active and work in an empty directory. Fetch discharge, then keep the systematic water years and sort them by year.
