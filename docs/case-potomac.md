@@ -1,0 +1,50 @@
+# How much does the Potomac record flood change the fitted level?
+
+A flood-frequency analyst may want to know how much one flood moves a fitted return level.
+This case uses USGS annual maximum instantaneous discharge at the Potomac River at Point of Rocks, Maryland (USGS-01638500). [Station data](https://waterdata.usgs.gov/monitoring-location/USGS-01638500/)
+
+The sample covers water years 1895–2025. It excludes the 1889 peak, which predates systematic collection. The water year ends in September. Discharge is in cubic feet per second (cfs). [USGS station study](https://pubs.usgs.gov/sir/2017/5038/sir20175038.pdf) · [Water year definition](https://api.waterdata.usgs.gov/download)
+
+Downloaded 2026-12-10 from the USGS Peaks API. The USGS data are in the U.S. public domain. [Reuse policy](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits) · [Prepared CSV](../examples/potomac-peaks.csv)
+
+## Prepare the peaks
+
+After [installing the tool](../README.md#install), keep the environment active and work in an empty directory. Fetch discharge, then keep the systematic water years and sort them by year.
+
+```sh
+curl -fL 'https://api.waterdata.usgs.gov/ogcapi/v1/collections/peaks/items?monitoring_location_id=USGS-01638500&parameter_code=00060&limit=250&f=csv' -o potomac-usgs.csv
+python3 - <<'PY'
+import csv
+with open("potomac-usgs.csv", newline="", encoding="utf-8") as source:
+    rows = sorted(csv.DictReader(source), key=lambda row: int(row["water_year"]))
+with open("potomac-peaks.csv", "w", newline="", encoding="utf-8") as target:
+    writer = csv.writer(target, lineterminator="\n")
+    writer.writerow(("water_year", "peak_date", "peak_cfs"))
+    for row in rows:
+        if 1895 <= int(row["water_year"]) <= 2025:
+            writer.writerow((row["water_year"], row["time"], row["value"]))
+PY
+```
+
+## Run the comparison
+
+```sh
+record-leverage potomac-peaks.csv --column peak_cfs --year-column water_year --date-column peak_date \
+  --period 50 --seed 17 --summary-csv potomac-summary.csv
+cut -d, -f13-16,20 potomac-summary.csv
+```
+
+```text
+potomac-peaks.csv, 50-year return level change with the record included. Gumbel +13806.9, GEV +25597.
+Record 480000 at potomac-peaks.csv:43, 1936-03-19, block 1936 (131 block maxima).
+Wrote 2 summary rows to potomac-summary.csv.
+model,return_level_with_record,return_level_without_record,difference,reference_proportion
+gumbel-lmom,281085.6123113883,267278.72557075537,13806.886740632941,0.0302
+gev-lmom,315847.54981714574,290250.50968468573,25597.040132460043,0.8998
+```
+
+The record line identifies the flood that was left out of the second fit. Including it raises both fitted levels. The CSV gives both levels and the change in cfs.
+
+The Gumbel reference rank is `0.0302`. The largest rank across the tested GEV shapes is `0.8998`. A scale-adjusted shift this large is uncommon under the Gumbel reference and common under at least one tested GEV shape. The seed replays the simulations. [How to read the ranks](results.md#return-level-diagnostic)
+
+The comparison assumes independent years and stationary flows. Choosing a design discharge and using floods outside the systematic record require a separate flood-frequency analysis. [Bulletin 17C](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf)

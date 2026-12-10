@@ -93,6 +93,24 @@ def test_grouped_summary_csv_retains_source_metadata(tmp_path: Path, capsys) -> 
         assert float(csv_row["reference_proportion"]) == stations[0]["periods"][0]["calibration"][rank_key]
 
 
+def test_annual_text_identifies_withheld_peak(tmp_path: Path, capsys) -> None:
+    source = tmp_path / "annual.csv"
+    source.write_text(
+        "water_year,peak_date,peak_cfs\n"
+        "1940,1940-04-09,40000\n"
+        "1941,1941-03-18,95000\n"
+        "1942,1942-02-17,70000\n"
+        '1943,1942-10-16,"418,000"\n',
+        encoding="utf-8",
+    )
+
+    assert main([str(source), "--column", "peak_cfs", "--year-column", "water_year",
+                 "--date-column", "peak_date", "--period", "50", *SIMULATION]) == 0
+    assert f"Record 418000 at {source}:5, 1942-10-16, block 1943 (4 block maxima)." in (
+        capsys.readouterr().out.splitlines()
+    )
+
+
 @pytest.mark.parametrize(("second_row", "column", "diagnostic"), [
     ("A,2020,200,2020-05-17", "year", "first on line 2"),
     ("A,2021,,2021-05-17", "peak", "finite number"),

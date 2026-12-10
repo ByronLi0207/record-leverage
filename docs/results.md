@@ -92,7 +92,9 @@ record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-colu
 
 ```text
 NORTH-FORK, 50-year return level change with the record included. Gumbel +267.13, GEV +433.359.
+Record 1684 at examples/annual-river-peaks.csv:25, 2024-06-08, block 2024 (13 block maxima).
 WEST-FORK, 50-year return level change with the record included. Gumbel +98.5149, GEV +178.072.
+Record 581 at examples/annual-river-peaks.csv:20, 2020-11-16, block 2021 (12 block maxima).
 WEST-FORK is missing year 2017.
 Wrote 4 summary rows to summary.csv.
 ```
@@ -103,7 +105,7 @@ The CSV has one row per station, period and model. It includes the sampled years
 
 After a successful analysis, the summary replaces an existing regular output file. Use a path separate from the input CSV. The command rejects an output symlink.
 
-Without `--station-column` the file name identifies the series. Map `--year-column` for the annual sample span. For annual peak dates, use `--date-column` with at least one of `--year-column`, `--station-column` or `--summary-csv`. Dates use `YYYY-MM-DD`. When the date and block end year are both mapped, the date must fall in the end year or the preceding calendar year. Peak dates must increase within each station in block end year order. The record's source row is always included.
+Without `--station-column` the file name identifies the series. Map `--year-column` for the annual sample span. For annual peak dates, use `--date-column` with at least one of `--year-column`, `--station-column` or `--summary-csv`. Dates use `YYYY-MM-DD`. When the date and block end year are both mapped, the date must fall in the end year or the preceding calendar year. Peak dates must increase within each station in block end year order. The text summary shows the record's magnitude and source line, with its date and block year when available.
 
 Use `--details` for the full station reports as JSON.
 

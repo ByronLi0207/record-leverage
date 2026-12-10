@@ -68,6 +68,7 @@ The GEV fit puts its upper limit below the record, so its change and rank are de
 ## More
 
 - [docs/results.md](docs/results.md): the Kamloops case in full, the simulation checks and the Python interface.
+- [Potomac flood peaks](docs/case-potomac.md) show how to check the effect of a record flood.
 - [paper/note.md](paper/note.md): the method.
 - Open `docs/index.html` in a browser to explore the four Kamloops fits. On macOS, run `open docs/index.html`. [Case HTML source](docs/index.html)
 

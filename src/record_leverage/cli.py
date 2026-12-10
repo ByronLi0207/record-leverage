@@ -43,6 +43,15 @@ def _format_rank(rank: float) -> str:
     return f"{rank:.4e}" if 0 < rank < 0.0001 else f"{rank:.4f}"
 
 
+def _record_summary(report: dict, csv: Path) -> str:
+    source = f"{csv}:{report['record_csv_line']}"
+    if (stamp := report.get("record_date")) is not None:
+        source += f", {stamp}"
+    if (year := report.get("record_block_year", report.get("record_year"))) is not None:
+        source += f", block {year}"
+    return f"Record {report['record_value']:g} at {source} ({report['n']} block maxima)."
+
+
 def _summary(report: dict, csv: Path) -> str:
     lines = []
     daily = report.get("daily")
@@ -89,10 +98,7 @@ def _summary(report: dict, csv: Path) -> str:
             has_invalid_fits = True
             lines.append(f"  Invalid reference fits: {', '.join(invalid_fits)}.")
 
-    source = f"{csv}:{report['record_csv_line']}"
-    if daily:
-        source += f", {report['record_date']}, block {report['record_block_year']}"
-    lines.append(f"Record {report['record_value']:g} at {source} ({report['n']} block maxima).")
+    lines.append(_record_summary(report, csv))
     if daily:
         start, end = daily["season_months"]
         blocks = daily["blocks"]
@@ -119,7 +125,7 @@ def _season_months(value: str) -> tuple[int, int]:
     return int(match[1]), int(match[2])
 
 
-def _handoff_summary(report: dict) -> str:
+def _handoff_summary(report: dict, csv: Path) -> str:
     station = report["station"]
     block_unit = "year" if report["sample_start_year"] is not None else "block"
     lines = []
@@ -134,6 +140,7 @@ def _handoff_summary(report: dict) -> str:
                 changes.append(f"{name} {model['delta']:+.6g}{note}")
         lines.append(f"{station}, {period['period']:g}-{block_unit} return level change "
                      f"with the record included. {', '.join(changes)}.")
+    lines.append(_record_summary(report, csv))
     if report["missing_years"]:
         years = format_missing_years(report["missing_years"], ", ")
         label = "year" if len(report["missing_years"]) == 1 else "years"
@@ -277,7 +284,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(result, indent=2, allow_nan=False))
         elif handoff:
             for report in reports:
-                print(_handoff_summary(report))
+                print(_handoff_summary(report, args.csv))
             if args.summary_csv is not None:
                 print(f"Wrote {written} summary rows to {args.summary_csv}.")
         else:
