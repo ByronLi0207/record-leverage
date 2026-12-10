@@ -48,3 +48,33 @@ The record line identifies the flood that was left out of the second fit. Includ
 The Gumbel reference rank is `0.0302`. The largest rank across the tested GEV shapes is `0.8998`. A scale-adjusted shift this large is uncommon under the Gumbel reference and common under at least one tested GEV shape. The seed replays the simulations. [How to read the ranks](results.md#return-level-diagnostic)
 
 The comparison assumes independent years and stationary flows. Choosing a design discharge and using floods outside the systematic record require a separate flood-frequency analysis. [Bulletin 17C](https://pubs.usgs.gov/tm/04/b05/tm4b5.pdf)
+
+## Screen discharge qualifiers before fitting
+
+For an instantaneous peak review, one possible rule is to exclude records marked `MAXDAILYMEAN`. This code marks a maximum daily mean. An `ESTIMATED` flag alone stays in this example. Choose the rule for your analysis before fitting. [USGS qualifier definitions](https://api.waterdata.usgs.gov/docs/ogcapi/migration/#qualifier-code-mapping)
+
+Run from the repository root with the environment active. The [synthetic export](../examples/synthetic-usgs-peaks.csv) uses USGS field names and invented station data. For your own file, download `/peaks` discharge CSV data with `parameter_code=00060` as above. Repeat `--exclude-qualifier` to add codes.
+
+```sh
+python3 examples/screen-usgs-peaks.py examples/synthetic-usgs-peaks.csv \
+  --exclude-qualifier MAXDAILYMEAN --analysis-csv peaks.csv --exclusions-csv screening-log.csv
+```
+
+```text
+Kept 5 peaks and excluded 1.
+Wrote analysis to peaks.csv and exclusions to screening-log.csv.
+```
+
+Both files keep the station ID, water year, original flow unit, and every source qualifier. The log also records the source row and the exclusion reason.
+
+```csv
+station_id,water_year,peak_date,peak_flow,flow_unit,qualifiers,source_line,exclusion_reason
+DEMO-0001,2015,2015-09-29,1060,ft^3/s,"ESTIMATED,MAXDAILYMEAN",4,Excluded qualifier: MAXDAILYMEAN
+```
+
+```sh
+record-leverage peaks.csv --column peak_flow --station-column station_id --year-column water_year \
+  --date-column peak_date --period 50 --draws 99 --seed 17
+```
+
+The fit prints `DEMO-0001 is missing year 2015.` Use the station ID and water year to find the reason in `screening-log.csv`.

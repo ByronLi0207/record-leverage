@@ -113,6 +113,40 @@ Use `--details` for the full station reports as JSON.
 record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --year-column water_year --date-column peak_date --period 50 --draws 99 --seed 17 --details
 ```
 
+### Export a monthly peak report
+
+Use `--handoff` to share return levels, percent changes, fit status and simulation settings in one file. Give the input units with `--units` and name or link the data source with `--source`. The units label applies to every input row. Convert mixed units before running the command.
+
+The [synthetic input](../examples/monthly-peaks.csv) has 152 annual peaks in cfs at three fictional stations. The example leaves out a daily-mean peak at station `00015003` in water year 2015. For a USGS export, [record your screening decisions](case-potomac.md#screen-discharge-qualifiers-before-fitting) before fitting.
+
+```sh
+record-leverage examples/monthly-peaks.csv --column 'Peak Flow (cfs)' --station-column station_no \
+  --year-column 'Water Year' --date-column 'Peak Date' --period 50 --period 100 \
+  --draws 9999 --seed 17 --units cfs --source 'Synthetic monthly peak example' --handoff review.md
+```
+
+The command prints each station's changes, then names the file. Selected lines from the run follow.
+
+```text
+00015002, 100-year return level change with the record included. Gumbel +7861.8 cfs, GEV +19844.9 cfs.
+Record 78000 at examples/monthly-peaks.csv:75, 1996-01-20, block 1996 (51 block maxima).
+00015003 is missing year 2015.
+Wrote 12 handoff rows to review.md.
+```
+
+The Markdown file includes these two rows for station `00015002`.
+
+| Station | Return period (years) | Model | With record (cfs) | Without record (cfs) | Change (cfs) | Change (%) | Fit status | Reference rank |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 00015002 | 50 | GEV (L-moments) | 49207.9 | 37211.1 | 11996.8 | 32.2398 | OK | 0.3402 |
+| 00015002 | 100 | GEV (L-moments) | 65965.7 | 46120.7 | 19844.9 | 43.0283 | OK | 0.3468 |
+
+Give `--handoff` a `.csv` path to write a UTF-8 CSV. The file preserves the mapped station IDs. In Excel, import **Station** and **Seed** as Text to keep leading zeros and all digits.
+
+Map the annual peak date column to accept `YYYY-MM-DD`, `M/D/YYYY` (month first), or `YYYY/M/D` in this handoff. The report writes dates as `YYYY-MM-DD`. Headers ignore case and surrounding spaces. Leave empty lines between rows if needed and quote grouped numbers such as `"1,250.5"`.
+
+Change (%) divides the signed change by the level without the record, then multiplies by 100. A zero baseline leaves the percent blank in CSV and shows a dash in Markdown. The GEV reference rank is the largest across the tested shapes. Replay the same input with the listed period, seed, draw count and shapes. If each station has a fresh seed, replay stations separately using their recorded seeds.
+
 ### Match a measurement grid
 
 For observations recorded on a known measurement grid, pass `--rounding-quantum`, `--reference-location` and `--reference-scale` together. The location and scale must be known or fixed by the null for the exchangeability argument. Data-fitted nuisance values give a descriptive sensitivity calculation. Set `--rounding-origin` if the grid starts at an offset from zero.

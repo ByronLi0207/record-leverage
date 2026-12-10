@@ -48,6 +48,7 @@ The GEV fit puts its upper limit below the record, so its change and rank are de
 | Set the draw count and seed | `record-leverage validation/kamloops-summer-maxima.csv --period 50 --draws 999 --seed 17` | [Simulations](docs/results.md#replay-the-simulations) |
 | Find seasonal peaks in daily readings | `record-leverage examples/daily-river-flow.csv --daily --column flow_cfs --date-column date --season-months 2-2 --min-coverage 0.9 --period 50 --draws 999 --seed 17` | [Daily readings](docs/results.md#find-peaks-in-daily-readings) |
 | Write one CSV for several stations | `record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --year-column water_year --date-column peak_date --period 50 --draws 99 --seed 17 --summary-csv summary.csv` | [Station summaries](docs/results.md#write-a-csv-for-several-stations) |
+| Export a monthly peak report | `record-leverage examples/monthly-peaks.csv --column 'Peak Flow (cfs)' --station-column station_no --year-column 'Water Year' --date-column 'Peak Date' --period 50 --period 100 --seed 17 --units cfs --source 'Synthetic monthly peak example' --handoff review.md` | [Monthly handoff](docs/results.md#export-a-monthly-peak-report) |
 
 ## Input
 

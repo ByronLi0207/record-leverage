@@ -210,6 +210,7 @@ def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
 
 def read_annual_groups(
     path: Path, column: str, *, station_column: str | None, year_column: str | None, date_column: str | None,
+    allow_slash_dates: bool = False,
 ) -> dict[str, list[AnnualPeak]]:
     """Read annual peaks in source order, with one retained peak per station and year."""
     groups: dict[str, list[AnnualPeak]] = {}
@@ -251,16 +252,18 @@ def read_annual_groups(
                 if date_column is not None:
                     stamp = _csv_cell(row, indices[date_column])
                     try:
-                        peak_date = date.fromisoformat(stamp)
-                        if peak_date.isoformat() != stamp:
-                            raise ValueError
+                        peak_date = _annual_date(stamp, allow_slash_dates)
                     except ValueError as error:
+                        formats = "YYYY-MM-DD format"
+                        if allow_slash_dates:
+                            formats = "YYYY-MM-DD, M/D/YYYY (month first), or YYYY/M/D"
                         raise ValueError(f"CSV line {peak.line}, column {date_column!r}: "
-                                         "enter a valid date in YYYY-MM-DD format.") from error
+                                         f"enter a valid date in {formats}.") from error
                     if year is not None and peak_date.year not in (year, year - 1):
                         raise ValueError(f"CSV line {peak.line}, column {date_column!r}: {stamp} must fall in "
                                          f"the block-ending year {year} (column {year_column!r}) or the preceding "
                                          "calendar year. Check the peak date and the block-ending year.")
+                    stamp = peak_date.isoformat()
                 groups.setdefault(station, []).append(AnnualPeak(peak.value, peak.line, year, stamp))
             if not groups:
                 raise ValueError(f"CSV line {header_line}, column {column!r}: no retained peaks. "
@@ -280,3 +283,16 @@ def read_annual_groups(
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
     return groups
+
+
+def _annual_date(stamp: str, allow_slash_dates: bool) -> date:
+    if allow_slash_dates:
+        if match := re.fullmatch(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", stamp):
+            month, day, year = map(int, match.groups())
+            return date(year, month, day)
+        if match := re.fullmatch(r"([0-9]{4})/([0-9]{1,2})/([0-9]{1,2})", stamp):
+            return date(*map(int, match.groups()))
+    peak_date = date.fromisoformat(stamp)
+    if peak_date.isoformat() != stamp:
+        raise ValueError
+    return peak_date

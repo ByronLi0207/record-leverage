@@ -13,6 +13,7 @@ import sys
 from .audit import DRAW_COUNT, PERIODS, SHAPES, RoundedReference, analyze
 from .daily import read_daily_blocks
 from .data import read_annual_groups, read_sample_rows
+from .handoff import write_handoff
 from .summary_csv import format_missing_years, write_summary_csv
 
 
@@ -125,9 +126,10 @@ def _season_months(value: str) -> tuple[int, int]:
     return int(match[1]), int(match[2])
 
 
-def _handoff_summary(report: dict, csv: Path) -> str:
+def _handoff_summary(report: dict, csv: Path, units: str = "") -> str:
     station = report["station"]
     block_unit = "year" if report["sample_start_year"] is not None else "block"
+    unit = f" {units}" if units else ""
     lines = []
     for period in report["periods"]:
         changes = []
@@ -137,7 +139,7 @@ def _handoff_summary(report: dict, csv: Path) -> str:
                 changes.append(f"{name} unavailable")
             else:
                 note = " (descriptive only)" if model["status"] == "descriptive" else ""
-                changes.append(f"{name} {model['delta']:+.6g}{note}")
+                changes.append(f"{name} {model['delta']:+.6g}{unit}{note}")
         lines.append(f"{station}, {period['period']:g}-{block_unit} return level change "
                      f"with the record included. {', '.join(changes)}.")
     lines.append(_record_summary(report, csv))
@@ -153,12 +155,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("csv", type=Path, help="CSV with ordered block maxima, or daily readings with --daily")
     parser.add_argument("--column", help="numeric column name (default: maximum_c, or value with --daily)")
     parser.add_argument("--period", type=float, action="append", help="return period (repeatable)")
-    parser.add_argument("--summary-csv", type=Path, metavar="FILE",
-                        help="write one row per station, return period and model")
+    file_output = parser.add_mutually_exclusive_group()
+    file_output.add_argument("--summary-csv", type=Path, metavar="FILE",
+                             help="write one row per station, return period and model")
+    file_output.add_argument("--handoff", type=Path, metavar="FILE",
+                             help="write a report-ready .csv or .md with --units and --source")
+    parser.add_argument("--units", help="units of the peak values for --handoff (for example, cfs)")
+    parser.add_argument("--source", help="data source to cite in the handoff")
     parser.add_argument("--station-column", help="group annual peaks by the station in this column")
     parser.add_argument("--year-column", help="read annual block years from this column and check for gaps")
     parser.add_argument("--date-column", help="date column with --daily (default: date) or with "
-                        "--year-column, --station-column or --summary-csv for annual peaks")
+                        "--year-column, --station-column, --summary-csv or --handoff for annual peaks")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", "--details", dest="output", action="store_const", const="json",
                         help="print the full report as JSON")
@@ -181,8 +188,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--rounding-origin", type=float, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
+        report_file = args.handoff
+        units = (args.units or "").strip()
+        data_source = (args.source or "").strip()
+        if report_file is not None:
+            if report_file.suffix.lower() not in {".csv", ".md"}:
+                raise ValueError(f"{report_file}: choose a .csv or .md output file for --handoff.")
+            if not units:
+                raise ValueError("--handoff requires --units, for example --units cfs.")
+            if not data_source:
+                raise ValueError("--handoff requires --source with the name or URL of the data source.")
+        elif args.units is not None or args.source is not None:
+            raise ValueError("--units and --source require --handoff FILE.")
         mapped = args.station_column is not None or args.year_column is not None
-        handoff = args.summary_csv is not None or mapped
+        handoff = args.summary_csv is not None or report_file is not None or mapped
         if args.daily and mapped:
             raise ValueError("--station-column and --year-column require annual peaks. "
                              "Remove --daily or remove the two annual column options.")
@@ -214,7 +233,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             value_column = args.column if args.column is not None else "maximum_c"
             if handoff:
                 groups = read_annual_groups(args.csv, value_column, station_column=args.station_column,
-                                            year_column=args.year_column, date_column=args.date_column)
+                                            year_column=args.year_column, date_column=args.date_column,
+                                            allow_slash_dates=report_file is not None)
             else:
                 groups = {args.csv.name: read_sample_rows(args.csv, value_column)}
 
@@ -279,14 +299,22 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.summary_csv is not None:
             written = write_summary_csv(args.summary_csv, args.csv, value_column, reports)
+        if report_file is not None:
+            written = write_handoff(
+                report_file, args.csv, reports, units=units, data_source=data_source, peak_column=value_column,
+                station_column=args.station_column, year_column=args.year_column,
+                date_column=date_column if args.daily else args.date_column,
+            )
         if args.output == "json":
             result = {"stations": reports} if args.station_column is not None else reports[0]
             print(json.dumps(result, indent=2, allow_nan=False))
         elif handoff:
             for report in reports:
-                print(_handoff_summary(report, args.csv))
+                print(_handoff_summary(report, args.csv, units))
             if args.summary_csv is not None:
                 print(f"Wrote {written} summary rows to {args.summary_csv}.")
+            if report_file is not None:
+                print(f"Wrote {written} handoff rows to {report_file}.")
         else:
             print(_summary(reports[0], args.csv))
     except (OSError, ValueError, RuntimeError) as error:
