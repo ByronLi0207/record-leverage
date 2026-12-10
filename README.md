@@ -85,6 +85,29 @@ See docs/results.md for how to read the ranks.
 
 JSON includes daily coverage counts for each block and the date and CSV line of each retained peak. Ties within a block use the earliest date.
 
+## Annual peaks and summary CSV
+
+The example uses synthetic annual instantaneous discharge peaks in m³/s at two stations. The water year is named for the year in which it ends.
+
+Run this from the cloned repository root.
+
+```sh
+record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --year-column water_year --date-column peak_date --period 50 --draws 99 --seed 17 --summary-csv summary.csv
+```
+
+```text
+NORTH-FORK, 50-year return level change with the record included. Gumbel +267.13, GEV +433.359.
+WEST-FORK, 50-year return level change with the record included. Gumbel +98.5149, GEV +178.072.
+WEST-FORK is missing year 2017.
+Wrote 4 summary rows to summary.csv.
+```
+
+Use one retained row per station and year. Gaps are listed and the fit uses the observed peaks. A repeated year at the same station is an input error.
+
+The CSV has one row per station, period and model. It includes the sampled years, block count, record location, both return levels, their signed difference, support checks and the reference rank. For GEV the rank is the largest across the tested shapes.
+
+Without `--station-column` the file name identifies the series. Map `--year-column` for the annual sample span and `--date-column` for ISO peak dates. The record's source row is always included. Use `--details` for the full JSON report.
+
 ## Limits
 
 - Use this diagnostic to judge how sensitive a fit is to one observation.

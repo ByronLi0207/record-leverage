@@ -1,0 +1,155 @@
+"""Exercise annual-peak handoffs through the command line."""
+
+import csv
+import json
+from pathlib import Path
+
+import pytest
+
+from record_leverage.cli import main
+
+
+SIMULATION = ["--shape", "0", "--draws", "19", "--seed", "17"]
+
+
+def read_summary(path: Path) -> list[dict[str, str]]:
+    with path.open(newline="", encoding="utf-8") as stream:
+        return list(csv.DictReader(stream))
+
+
+def test_grouped_summary_csv_retains_source_metadata(tmp_path: Path, capsys) -> None:
+    source = tmp_path / "annual peaks.csv"
+    source.write_bytes(
+        (
+            "\r\n STATION  , Water_Year , PEAK_M3S ,Peak_Date,Note,complete_summer\r\n\r\n"
+            " 001 ,2019,100,2019-05-01,checked,TRUE\r\n"
+            "002,2021,830,2021-04-25,checked,TRUE\r\n"
+            '001,2024,"1,600",2024-05-11,"checked\r\nby field crew",TRUE\r\n'
+            "002,2019,590,2019-05-12,checked,TRUE\r\n"
+            '001,2018,"1,100",2018-05-04,checked,TRUE\r\n'
+            "002,2020,710,2020-03-31,checked,TRUE\r\n"
+            '001,2023,"1,200",2023-04-24,checked,TRUE\r\n'
+            "002,2022,990,2022-05-05,checked,TRUE\r\n"
+            '001,2020,"1,300",2020-04-22,checked,TRUE\r\n'
+            "001,2022,,,incomplete,FALSE\r\n"
+        ).encode("utf-8-sig"),
+    )
+    target = tmp_path / "handoff.csv"
+    args = [str(source), "--summary-csv", str(target), "--station-column", " station ",
+            "--year-column", "WATER_YEAR", "--column", "peak_m3s", "--date-column", "peak_date",
+            "--period", "20", "--period", "50", *SIMULATION]
+
+    assert main(args) == 0
+    output = capsys.readouterr()
+    assert "001" in output.out and "002" in output.out
+    assert "2021-2022" in output.out
+    assert "Wrote 8 summary rows" in output.out
+
+    rows = read_summary(target)
+    assert [(row["station"], float(row["return_period"]), row["model"]) for row in rows] == [
+        (station, period, model)
+        for station in ("001", "002")
+        for period in (20, 50)
+        for model in ("gumbel-lmom", "gev-lmom")
+    ]
+    gumbel, gev = rows[:2]
+    assert gumbel.keys() == {
+        "station", "source_file", "peak_column", "sample_start_year", "sample_end_year",
+        "block_count", "missing_years", "record_value", "record_year", "record_date",
+        "record_csv_line", "return_period", "model", "return_level_with_record",
+        "return_level_without_record", "difference", "support_with_record",
+        "support_without_record", "fit_status", "reference_proportion",
+    }
+    assert gumbel["source_file"] == source.name
+    assert gumbel["peak_column"].strip().lower() == "peak_m3s"
+    assert (gumbel["sample_start_year"], gumbel["sample_end_year"], gumbel["block_count"]) == (
+        "2018", "2024", "5",
+    )
+    assert gumbel["missing_years"] == "2021-2022"
+    assert float(gumbel["record_value"]) == 1600
+    assert (gumbel["record_date"], gumbel["record_year"], gumbel["record_csv_line"]) == (
+        "2024-05-11", "2024", "6",
+    )
+    assert (gumbel["support_with_record"], gumbel["support_without_record"], gumbel["fit_status"]) == (
+        "true", "true", "ok",
+    )
+    assert (gev["support_with_record"], gev["support_without_record"], gev["fit_status"]) == (
+        "true", "false", "descriptive",
+    )
+    assert rows[4]["missing_years"] == ""
+    assert rows[4]["block_count"] == "4"
+
+    assert main([*args, "--details"]) == 0
+    stations = json.loads(capsys.readouterr().out)["stations"]
+    assert [station["station"] for station in stations] == ["001", "002"]
+    assert stations[0]["missing_years"] == [2021, 2022]
+    assert stations[0]["record_csv_line"] == 6
+    for csv_row, model, rank_key in zip(
+        rows[:2], stations[0]["periods"][0]["models"], ("gumbel_p", "gev_grid_max_p"), strict=True,
+    ):
+        assert float(csv_row["return_level_with_record"]) == model["before"]
+        assert float(csv_row["return_level_without_record"]) == model["after"]
+        assert float(csv_row["difference"]) == model["delta"]
+        assert float(csv_row["reference_proportion"]) == stations[0]["periods"][0]["calibration"][rank_key]
+
+
+@pytest.mark.parametrize(("second_row", "column", "diagnostic"), [
+    ("A,2020,200,2020-05-17", "year", "first on line 2"),
+    ("A,2021,,2021-05-17", "peak", "finite number"),
+    ('A,2021,"12,34",2021-05-17', "peak", "groups of three"),
+    ("A,2021,nan,2021-05-17", "peak", "finite number"),
+    ("A,2021", "peak", "finite number"),
+    (",2021,200,2021-05-17", "station", "Enter a station name or identifier"),
+    ("A,,200,2021-05-17", "year", "enter a whole year"),
+    ("A,2021.5,200,2021-05-17", "year", "enter a whole year"),
+    ("A,2021,200,2021-02-29", "date", "enter a valid date in YYYY-MM-DD format"),
+])
+def test_bad_input_identifies_source_and_keeps_existing_handoff(
+    tmp_path: Path, capsys, second_row: str, column: str, diagnostic: str,
+) -> None:
+    source = tmp_path / "input.csv"
+    source.write_text(f"station,year,peak,date\nA,2020,100,2020-05-05\n\n{second_row}\n", encoding="utf-8")
+    target = tmp_path / "handoff.csv"
+    target.write_text("previous result\n", encoding="utf-8")
+
+    assert main([str(source), "--station-column", "station", "--year-column", "year",
+                 "--column", "peak", "--date-column", "date", "--summary-csv", str(target), *SIMULATION]) == 2
+    error = capsys.readouterr().err
+    assert f"{source}: CSV line 4, column {column!r}" in error
+    assert diagnostic in error
+    if "first on line 2" in diagnostic:
+        assert "duplicate year 2020" in error and "one annual peak" in error
+    assert target.read_text(encoding="utf-8") == "previous result\n"
+
+
+def test_summary_without_metadata_uses_file_name(tmp_path: Path) -> None:
+    source = tmp_path / "maxima.csv"
+    source.write_text("maximum_c\n1\n11\n12\n13\n16\n", encoding="utf-8")
+    target = tmp_path / "handoff.csv"
+
+    assert main([str(source), "--summary-csv", str(target), "--period", "50", *SIMULATION]) == 0
+    rows = read_summary(target)
+    assert len(rows) == 2
+    assert all(row["station"] == source.name and row["source_file"] == source.name for row in rows)
+    assert all(row["record_csv_line"] == "6" and row["record_date"] == "" for row in rows)
+    assert all(row["sample_start_year"] == row["sample_end_year"] == "" for row in rows)
+
+
+def test_daily_summary_uses_retained_block_years(tmp_path: Path) -> None:
+    source = tmp_path / "daily.csv"
+    source.write_text(
+        "date,value\n2018-02-02,100\n2019-02-03,120\n2021-02-04,130\n2022-02-05,180\n",
+        encoding="utf-8",
+    )
+    target = tmp_path / "handoff.csv"
+
+    assert main([str(source), "--daily", "--season-months", "2-2", "--min-coverage", "0.03",
+                 "--summary-csv", str(target), "--period", "50", *SIMULATION]) == 0
+    gumbel = read_summary(target)[0]
+    assert (gumbel["sample_start_year"], gumbel["sample_end_year"], gumbel["block_count"]) == (
+        "2018", "2022", "4",
+    )
+    assert gumbel["missing_years"] == "2020"
+    assert (gumbel["record_date"], gumbel["record_year"], gumbel["record_csv_line"]) == (
+        "2022-02-05", "2022", "5",
+    )

@@ -12,7 +12,8 @@ import sys
 
 from .audit import DRAW_COUNT, PERIODS, SHAPES, RoundedReference, analyze
 from .daily import read_daily_blocks
-from .data import read_sample_rows
+from .data import read_annual_groups, read_sample_rows
+from .summary_csv import format_missing_years, write_summary_csv
 
 
 def _support_warnings(model: dict) -> list[str]:
@@ -98,19 +99,45 @@ def _season_months(value: str) -> tuple[int, int]:
     return int(match[1]), int(match[2])
 
 
+def _handoff_summary(report: dict) -> str:
+    station = report["station"]
+    block_unit = "year" if report["sample_start_year"] is not None else "block"
+    lines = []
+    for period in report["periods"]:
+        changes = []
+        for model in period["models"]:
+            name = model["label"].split(" · ")[0]
+            if model["status"] == "unavailable":
+                changes.append(f"{name} unavailable")
+            else:
+                note = " (descriptive only)" if model["status"] == "descriptive" else ""
+                changes.append(f"{name} {model['delta']:+.6g}{note}")
+        lines.append(f"{station}, {period['period']:g}-{block_unit} return level change "
+                     f"with the record included. {', '.join(changes)}.")
+    if report["missing_years"]:
+        years = format_missing_years(report["missing_years"], ", ")
+        label = "year" if len(report["missing_years"]) == 1 else "years"
+        lines.append(f"{station} is missing {label} {years}.")
+    return "\n".join(lines)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, epilog="See docs/results.md for rounded references.")
     parser.add_argument("csv", type=Path, help="CSV with ordered block maxima, or daily readings with --daily")
     parser.add_argument("--column", help="numeric column name (default: maximum_c, or value with --daily)")
     parser.add_argument("--period", type=float, action="append", help="return period (repeatable)")
+    parser.add_argument("--summary-csv", type=Path, metavar="FILE",
+                        help="write one row per station, return period and model")
+    parser.add_argument("--station-column", help="group annual peaks by the station in this column")
+    parser.add_argument("--year-column", help="read annual block years from this column and check for gaps")
+    parser.add_argument("--date-column", help="date column with --daily (default: date) or an annual summary")
     output = parser.add_mutually_exclusive_group()
-    output.add_argument("--json", dest="output", action="store_const", const="json",
+    output.add_argument("--json", "--details", dest="output", action="store_const", const="json",
                         help="print the full report as JSON")
     output.add_argument("--text", dest="output", action="store_const", const="text",
                         help="print the short summary (default)")
     daily = parser.add_argument_group("daily readings")
     daily.add_argument("--daily", action="store_true", help="form block maxima from dated daily readings")
-    daily.add_argument("--date-column", help="date column (default: date)")
     daily.add_argument("--season-months", type=_season_months, metavar="START-END",
                        help="inclusive months, including across New Year (default: 1-12)")
     daily.add_argument("--min-coverage", type=float, metavar="FRACTION",
@@ -126,6 +153,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--rounding-origin", type=float, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
+        mapped = args.station_column is not None or args.year_column is not None
+        handoff = args.summary_csv is not None or mapped
+        if args.daily and mapped:
+            raise ValueError("--station-column and --year-column require annual peaks. "
+                             "Remove --daily or remove the two annual column options.")
         measurement = None
         quantum, location, scale = args.rounding_quantum, args.reference_location, args.reference_scale
         if any(value is not None for value in (quantum, location, scale, args.rounding_origin)):
@@ -144,40 +176,90 @@ def main(argv: Sequence[str] | None = None) -> int:
             if len(retained) < 4:
                 raise ValueError(f"daily CSV retained {len(retained)} of {len(blocks)} blocks at "
                                  f"--min-coverage {min_coverage:g}; the audit requires at least four")
-            rows = [peak for _, peak in retained]
+            groups = {args.csv.name: [peak for _, peak in retained]}
         else:
-            if any(option is not None for option in (args.date_column, args.season_months, args.min_coverage)):
+            if args.season_months is not None or args.min_coverage is not None or (
+                args.date_column is not None and not handoff
+            ):
                 raise ValueError("--date-column, --season-months and --min-coverage require --daily")
-            rows = read_sample_rows(args.csv, args.column if args.column is not None else "maximum_c")
-        report = analyze([row.value for row in rows], args.period or PERIODS, args.shape or SHAPES,
-                         draws=args.draws, seed=args.seed, measurement=measurement)
-        for period in report["periods"]:
-            for model in period["models"]:
-                if warnings := _support_warnings(model):
-                    model["status"] = "descriptive"
-                    model["reason"] = "\n".join(warnings)
-        report["record_csv_line"] = rows[report["record_index"]].line
-        if blocks is not None:
-            year, peak = retained[report["record_index"]]
-            report["record_date"] = peak.day.isoformat()
-            report["record_block_year"] = year
-            report["daily"] = {
-                "season_months": list(season_months),
-                "min_coverage": min_coverage,
-                "blocks": [
-                    {
-                        "year": block.year,
-                        "observed_days": block.observed_days,
-                        "expected_days": block.expected_days,
-                        "included": block.peak is not None,
-                        "maximum": block.peak.value if block.peak else None,
-                        "maximum_date": block.peak.day.isoformat() if block.peak else None,
-                        "maximum_csv_line": block.peak.line if block.peak else None,
-                    }
-                    for block in blocks
-                ],
-            }
-        print(json.dumps(report, indent=2, allow_nan=False) if args.output == "json" else _summary(report, args.csv))
+            value_column = args.column if args.column is not None else "maximum_c"
+            if handoff:
+                groups = read_annual_groups(args.csv, value_column, station_column=args.station_column,
+                                            year_column=args.year_column, date_column=args.date_column)
+            else:
+                groups = {args.csv.name: read_sample_rows(args.csv, value_column)}
+
+        reports = []
+        for station, rows in groups.items():
+            if handoff and blocks is None and len(rows) < 4:
+                raise ValueError(f"{args.csv}: CSV line {rows[0].line}, column {value_column!r}: "
+                                 f"station {station!r} has {len(rows)} peaks. "
+                                 "Provide at least four annual peaks for this station.")
+            try:
+                report = analyze([row.value for row in rows], args.period or PERIODS, args.shape or SHAPES,
+                                 draws=args.draws, seed=args.seed, measurement=measurement)
+            except ValueError as error:
+                if handoff and blocks is None:
+                    raise ValueError(f"{args.csv}, station {station!r}: {error}") from error
+                raise
+            for period in report["periods"]:
+                for model in period["models"]:
+                    if warnings := _support_warnings(model):
+                        model["status"] = "descriptive"
+                        model["reason"] = "\n".join(warnings)
+
+            record_index = report["record_index"]
+            report["record_csv_line"] = rows[record_index].line
+            years = set()
+            if blocks is not None:
+                year, peak = retained[record_index]
+                report["record_date"] = peak.day.isoformat()
+                report["record_block_year"] = year
+                report["daily"] = {
+                    "season_months": list(season_months),
+                    "min_coverage": min_coverage,
+                    "blocks": [
+                        {
+                            "year": block.year,
+                            "observed_days": block.observed_days,
+                            "expected_days": block.expected_days,
+                            "included": block.peak is not None,
+                            "maximum": block.peak.value if block.peak else None,
+                            "maximum_date": block.peak.day.isoformat() if block.peak else None,
+                            "maximum_csv_line": block.peak.line if block.peak else None,
+                        }
+                        for block in blocks
+                    ],
+                }
+                if handoff:
+                    report["record_year"] = year
+                    years = {year for year, _ in retained}
+            elif handoff:
+                annual_record = rows[record_index]
+                report["record_year"] = annual_record.year
+                report["record_date"] = annual_record.date
+                years = {row.year for row in rows if row.year is not None}
+            if handoff:
+                report["station"] = station
+                report["sample_start_year"] = first = min(years, default=None)
+                report["sample_end_year"] = last = max(years, default=None)
+                report["missing_years"] = (
+                    [year for year in range(first, last) if year not in years] if years else []
+                )
+            reports.append(report)
+
+        if args.summary_csv is not None:
+            written = write_summary_csv(args.summary_csv, args.csv, value_column, reports)
+        if args.output == "json":
+            result = {"stations": reports} if args.station_column is not None else reports[0]
+            print(json.dumps(result, indent=2, allow_nan=False))
+        elif handoff:
+            for report in reports:
+                print(_handoff_summary(report))
+            if args.summary_csv is not None:
+                print(f"Wrote {written} summary rows to {args.summary_csv}.")
+        else:
+            print(_summary(reports[0], args.csv))
     except (OSError, ValueError, RuntimeError) as error:
         print(f"record-leverage: {error}", file=sys.stderr)
         return 2
