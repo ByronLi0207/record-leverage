@@ -78,7 +78,7 @@ def test_cli_flags_record_withheld_support_conflict(tmp_path: Path, capsys) -> N
 
 
 def test_cli_replays_archived_comparisons_and_reference_ranks(capsys) -> None:
-    case = json.loads((ROOT / "validation/case.json").read_text())
+    case = json.loads((ROOT / "validation/case.json").read_text(encoding="utf-8"))
     periods = [("--period", format(row["period"], "g")) for row in case["periods"]]
     options = [token for pair in periods for token in pair]
     source = str(ROOT / "validation/kamloops-summer-maxima.csv")

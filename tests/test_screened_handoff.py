@@ -66,13 +66,35 @@ def test_screened_markdown_shows_the_record_qualifier_and_all_exclusions(tmp_pat
     record = next(line for line in report.splitlines() if line.startswith("- 0009 "))
     assert "2021-04-11" in record and "UNKNOWNREGULATION, ESTIMATED" in record
     excluded = report.split("Excluded peaks", 1)[1]
+    assert "Why excluded" in excluded
+    redundant = next(line for line in excluded.splitlines() if line.startswith("| 0009 |"))
+    assert "MAXDAILYMEAN" in redundant and "Excluded qualifier:" not in redundant
     for station, year, reason in (
-        ("0009", "2017", "Excluded qualifier: MAXDAILYMEAN"),
         ("0010", "2025", "Outside the review window"),
         ("0099", "2016", r"Day unknown \| check source"),
     ):
         row = next(line for line in excluded.splitlines() if line.startswith(f"| {station} |"))
         assert year in row and reason in row
+
+
+@pytest.mark.parametrize(("qualifiers", "has_reason"), [
+    ('"MAXDAILYMEAN, greaterthan"', False),
+    ('"MAXDAILYMEAN, GREATERTHAN, ESTIMATED"', True),
+])
+def test_markdown_shows_the_trigger_only_if_it_differs_from_the_flags(
+    tmp_path, screened_inputs, qualifiers, has_reason,
+):
+    _, log_file, args = screened_inputs
+    log_file.write_text(
+        LOG_HEADER + f'0009,2017,5/6/2017,"4,400",ft^3/s,{qualifiers},11,'
+        '"Excluded qualifier: GREATERTHAN, MAXDAILYMEAN"\n',
+        encoding="utf-8-sig",
+    )
+    target = tmp_path / "review.md"
+    assert main([*args, "--handoff", str(target)]) == 0
+    excluded = target.read_text(encoding="utf-8").split("Excluded peaks", 1)[1]
+    assert ("Why excluded" in excluded) is has_reason
+    assert ("Excluded qualifier: GREATERTHAN, MAXDAILYMEAN" in excluded) is has_reason
 
 
 def test_screened_csv_preserves_rows_and_matches_an_independent_fit(tmp_path, screened_inputs):

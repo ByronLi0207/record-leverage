@@ -86,7 +86,7 @@ JSON includes daily coverage counts for each block and the date and CSV line of 
 
 The bundled `examples/annual-river-peaks.csv` has synthetic annual instantaneous discharge peaks in m³/s at two stations. The water year is named for the year in which it ends.
 
-Use `--summary-csv` in scripts that need the station summary fields. For a monthly review with units, source and percent changes, [export a handoff](#export-a-monthly-report-on-annual-peaks).
+Use `--summary-csv` in scripts that need separate support results for the two fits. For units, source and percent changes, [export a handoff](#export-a-monthly-report-on-annual-peaks) as Markdown or CSV.
 
 ```sh
 record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --year-column water_year --date-column peak_date --period 50 --draws 99 --seed 17 --summary-csv summary.csv
@@ -143,7 +143,7 @@ These two rows show station `00015002`. Levels are in cfs. Both models use L-mom
 
 OK means both fits passed the support check. Reference ranks compare the scale-adjusted change with simulated changes under stationary, independent blocks. The GEV reference rank is the largest across the tested shapes.
 
-Use `--handoff review.csv` in the same command to keep the raw changes and record lookup fields in a UTF-8 CSV with a BOM. The first data row holds the shared **Replay settings** as JSON and the seed if it was fixed. Fresh seeds are listed once per station. Columns with no values are left out. In Excel, import **Station** and **Seed** as Text to keep leading zeros and all digits.
+Use `--handoff review.csv` in the same command to keep the raw changes and record lookup fields in a UTF-8 CSV with a BOM. The first data row holds the shared **Replay settings** as JSON and the seed if it was fixed. Fresh seeds are listed once per station. Columns with no values are left out. In Excel, import **Station** and **Seed** as Text to keep leading zeros and all digits. For the bundled input, match **Station** to `station_no` to look up `Station Name`.
 
 Map the annual peak date column to accept `YYYY-MM-DD`, `M/D/YYYY` (month first), or `YYYY/M/D` in this handoff. The report writes dates as `YYYY-MM-DD`. Headers ignore case and surrounding spaces. Leave empty lines between rows if needed and quote grouped numbers such as `"1,250.5"`.
 
@@ -151,9 +151,7 @@ Change (%) divides the signed change by the level without the record, then multi
 
 ### Include qualifiers and screening exclusions
 
-Use the annual peaks and exclusion log from the same screening run. The [screening script](case-potomac.md#screen-discharge-qualifiers-before-fitting) writes both from a local CSV. For your own input, you can save a [USGS Peaks CSV](https://api.waterdata.usgs.gov/ogcapi/v1/collections/peaks) for discharge (`parameter_code=00060`) before screening.
-
-This example uses [synthetic screened peaks](../examples/screened-river-peaks.csv) and a [synthetic exclusion log](../examples/river-peak-exclusions.csv) with invented station records. Use the units of the screened input and give the original data source with `--source`.
+This example uses the bundled [synthetic screened peaks](../examples/screened-river-peaks.csv) and [synthetic exclusion log](../examples/river-peak-exclusions.csv). For your own input, save a [USGS Peaks CSV](https://api.waterdata.usgs.gov/ogcapi/v1/collections/peaks) for discharge (`parameter_code=00060`) and use the two files from the same [screening run](case-potomac.md#screen-discharge-qualifiers-before-fitting). Use the units of the screened input and give the original data source with `--source`.
 
 ```sh
 record-leverage examples/screened-river-peaks.csv --column peak_flow --station-column station_id \
@@ -172,16 +170,16 @@ At a 10% review threshold for the GEV 100-year level, only `DEMO-0012` needs a c
 
 The report shows both exclusions. The peak values below are in ft^3/s.
 
-| Station | Water year | Peak date | Peak | Qualifier | Source CSV line | Why excluded |
-| --- | --- | --- | --- | --- | --- | --- |
-| DEMO-0013 | 2025 | 3/10/2025 | 57500 | DAMFAILURE | 258 | Excluded qualifier: DAMFAILURE |
-| DEMO-0014 | 1941 | 1941-03-04 | 44000 | MAXDAILYMEAN | 259 | Excluded qualifier: MAXDAILYMEAN |
+| Station | Water year | Peak date | Peak | Qualifier | Source CSV line |
+| --- | --- | --- | --- | --- | --- |
+| DEMO-0013 | 2025 | 3/10/2025 | 57500 | DAMFAILURE | 258 |
+| DEMO-0014 | 1941 | 1941-03-04 | 44000 | MAXDAILYMEAN | 259 |
 
 The screened peaks need a `qualifiers` column. An empty cell is allowed. The log uses `station_id`, `water_year`, `peak_date`, `peak_flow`, `flow_unit`, `qualifiers`, `source_line`, and `exclusion_reason`. Keep the full log, including exclusions before or after the fitted years. Use a log with just the header when screening kept every peak.
 
-The station notes give the record's qualifier and the line in the screened CSV. The excluded peaks table gives the original source CSV line and the logged reason. `UNKNOWNREGULATION` means regulation or diversion affected the peak to an unknown degree. [USGS qualifier definitions](https://api.waterdata.usgs.gov/docs/ogcapi/migration/#qualifier-code-mapping)
+The station notes give the record's qualifier and the line in the screened CSV. The excluded peaks table gives the original source CSV line. **Why excluded** appears for a manual reason or when the triggering codes differ from the full qualifier list. `UNKNOWNREGULATION` means regulation or diversion affected the peak to an unknown degree. [USGS qualifier definitions](https://api.waterdata.usgs.gov/docs/ogcapi/migration/#qualifier-code-mapping)
 
-For a spreadsheet, use `--handoff screened-review.csv`. Filter **Row type** to show comparisons or excluded peaks. **CSV line** points to the screened input for a comparison or to the original source for an exclusion. **Replay settings** on the first row lists the files, units, software version, and simulation settings. In Excel, import **Station** and **Seed** as Text.
+For a spreadsheet, use `--handoff screened-review.csv` and follow the [monthly CSV import instructions](#export-a-monthly-report-on-annual-peaks). Filter **Row type** to show comparisons or excluded peaks. **CSV line** points to the screened input for a comparison and to the original source for an exclusion. The CSV keeps the full logged reasons. Before sharing filtered rows, copy the matching file or source and units from **Replay settings** on the first row. For exclusions with mixed source units, use **Peak units**.
 
 ### Match a measurement grid
 

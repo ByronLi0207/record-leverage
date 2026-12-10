@@ -83,6 +83,19 @@ def _md_cell(value: object) -> str:
     return escape(" ".join(str(value).splitlines()), quote=False).replace("\\", "\\\\").replace("|", r"\|")
 
 
+def _qualifier_codes(text: str | None) -> set[str]:
+    return {code.strip().upper() for code in (text or "").split(",")} - {""}
+
+
+def _extra_exclusion_reason(row: dict) -> str:
+    reason = row["Reason"]
+    triggers = reason.removeprefix("Excluded qualifier: ")
+    flags = _qualifier_codes(row["Qualifier"])
+    if triggers != reason and flags and flags == _qualifier_codes(triggers):
+        return ""
+    return reason
+
+
 def _write_markdown(
     stream: TextIO, rows: list[dict], settings: dict, exclusions: list[dict] | None,
 ) -> None:
@@ -161,11 +174,12 @@ def _write_exclusion_table(stream: TextIO, exclusions: list[dict], settings: dic
     if units := settings.get("Screening log units"):
         print(f"Excluded peak values are in {_md_cell(units)}.", file=stream)
     keys = ("Station", "Water year", "Peak date", "Peak", "Peak units", "Qualifier", "CSV line", "Reason")
-    keys = tuple(key for key in keys if any(row.get(key) not in (None, "") for row in exclusions))
+    rows = [dict(row, Reason=_extra_exclusion_reason(row)) for row in exclusions]
+    keys = tuple(key for key in keys if any(row[key] not in (None, "") for row in rows))
     labels = {"CSV line": "Source CSV line", "Reason": "Why excluded"}
     print("\n| " + " | ".join(labels.get(key, key) for key in keys) + " |", file=stream)
     print("| " + " | ".join("---" for _ in keys) + " |", file=stream)
-    for row in exclusions:
+    for row in rows:
         print("| " + " | ".join(_md_cell(row[key]) for key in keys) + " |", file=stream)
 
 
@@ -242,7 +256,7 @@ def write_handoff(
             "Peak units": (peak.units or None) if len(log_units) > 1 else None,
             "Qualifier": peak.qualifiers or None, "CSV line": peak.source_line, "Reason": peak.reason,
         } for peak in exclusions]
-        codes = {code.strip().upper() for row in (*rows, *excluded_rows) for code in (row["Qualifier"] or "").split(",")}
+        codes = {code for row in (*rows, *excluded_rows) for code in _qualifier_codes(row["Qualifier"])}
         if meanings := {code: meaning for code, meaning in _QUALIFIER_MEANINGS.items() if code in codes}:
             settings["Qualifier meanings"] = meanings
     markdown = path.suffix.lower() == ".md"
