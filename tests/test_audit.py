@@ -78,6 +78,39 @@ def test_cli_text_shows_small_nonzero_change(tmp_path: Path, capsys: pytest.Capt
     assert float(gumbel.split("change ")[1]) == pytest.approx(0.00066957, rel=0.001)
 
 
+@pytest.mark.parametrize(("shape_args", "draws", "gev_rank"), [
+    ([], 20000, 0.0407),
+    (["--shape", "0"], 20000, 1 / 20001),
+    (["--shape", "0"], 15000, 1 / 15001),
+])
+def test_cli_text_keeps_small_reference_ranks_positive(
+    shape_args: list[str], draws: int, gev_rank: float, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    sample = tmp_path / "rank.csv"
+    sample.write_text("maximum_c\n" + "\n".join(map(str, range(100, 120))) + "\n250\n", encoding="utf-8")
+
+    assert main([str(sample), "--period", "50", "--draws", str(draws), "--seed", "17", *shape_args]) == 0
+    prefix = "  Reference ranks: Gumbel "
+    output = capsys.readouterr().out
+    ranks = next(line.removeprefix(prefix) for line in output.splitlines() if line.startswith(prefix))
+    gumbel, gev = ranks.split(", largest GEV rank ")
+    assert float(gumbel) == pytest.approx(1 / (draws + 1), rel=0.001, abs=0)
+    assert float(gev.split()[0]) == pytest.approx(gev_rank, rel=0.001, abs=0)
+
+
+def test_cli_text_explains_invalid_reference_fits(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    sample = tmp_path / "coarse.csv"
+    sample.write_text("maximum_c\n0\n0\n1\n2\n4\n", encoding="utf-8")
+
+    assert main([str(sample), "--period", "50", "--shape", "0", "--draws", "99", "--seed", "17",
+                 "--rounding-quantum", "1", "--reference-location", "0", "--reference-scale", "0.1"]) == 0
+    output = capsys.readouterr().out
+    assert "Reference ranks: Gumbel 1.0000, largest GEV rank 1.0000 (shape 0)." in output
+    assert "Invalid reference fits: Gumbel 99/99, GEV shape 0 99/99." in output
+    assert "Ranks count valid changes" in output
+    assert "Invalid reference fits also count conservatively in the upper tail." in output
+
+
 def test_cli_date_column_error_explains_annual_options(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     sample = tmp_path / "cedar.csv"
     sample.write_text("peak_date,discharge\n2024-11-23,1520\n", encoding="utf-8")

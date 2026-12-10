@@ -11,14 +11,14 @@ from record_leverage.cli import main
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_readme_station_json_includes_record_year_date_and_gaps(
+def test_station_guide_json_includes_record_year_date_and_gaps(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    guide = (ROOT / "docs/results.md").read_text(encoding="utf-8")
     (command,) = (
-        shlex.split(line.split("`")[1])
-        for line in readme.splitlines()
-        if line.startswith("| Read the full station reports as JSON |")
+        shlex.split(line)
+        for line in guide.splitlines()
+        if line.startswith("record-leverage ") and line.endswith(" --details")
     )
     assert command[0] == "record-leverage"
     monkeypatch.chdir(ROOT)

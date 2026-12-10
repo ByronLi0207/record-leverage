@@ -6,8 +6,10 @@ from collections.abc import Iterator
 import csv
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 import gzip
 import hashlib
+from itertools import pairwise
 import json
 import math
 from pathlib import Path
@@ -15,7 +17,7 @@ import re
 from typing import TextIO
 
 
-_GROUPED_NUMBER = re.compile(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+_GROUPED_NUMBER = re.compile(r"[+-]?[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
 
 
 @dataclass(frozen=True)
@@ -129,17 +131,22 @@ def _csv_records(stream: TextIO) -> Iterator[tuple[int, list[str]]]:
 
 
 def _csv_number(cell: str, line: int, column: str) -> float:
-    if "," in cell:
-        if not _GROUPED_NUMBER.fullmatch(cell):
-            raise ValueError(f'CSV line {line}, column {column!r}: invalid thousands grouping. '
-                             'Write 1500 or use groups of three in quotes, such as "1,500".')
-        cell = cell.replace(",", "")
+    if "," in cell and not _GROUPED_NUMBER.fullmatch(cell):
+        raise ValueError(f"CSV line {line}, column {column!r}: invalid thousands grouping in {cell!r}. "
+                         "Use a decimal point, as in 0.125. For thousands, quote the number and use groups of three "
+                         'after a first group with no leading zeros, as in "1,250.5".')
+    number = cell.replace(",", "")
     try:
-        value = float(cell)
+        value = float(number)
     except ValueError:
         value = math.nan
     if not math.isfinite(value):
         raise ValueError(f"CSV line {line}, column {column!r}: expected a finite number, such as 1234.5")
+    # At this magnitude, rounding to a float can merge peaks one unit apart.
+    if abs(value) >= 2**53 and Decimal(number) != value:
+        raise ValueError(f"CSV line {line}, column {column!r}: {cell!r} cannot be represented exactly "
+                         "as a floating-point number. Check the source values and subtract a common offset "
+                         "exactly before exporting.")
     return value
 
 
@@ -190,12 +197,15 @@ def _sample_records(
 
 def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
     """Read retained maxima and their one-based starting lines in the source CSV."""
-    with path.open(newline="", encoding="utf-8-sig") as stream:
-        records = _csv_records(stream)
-        line, width, positions = _csv_header(records)
-        value_index = _csv_column(positions, line, column, "--column", "peak")
-        return [peak for peak, _ in _sample_records(records, width, value_index, column,
-                                                     positions.get("complete_summer"))]
+    try:
+        with path.open(newline="", encoding="utf-8-sig") as stream:
+            records = _csv_records(stream)
+            line, width, positions = _csv_header(records)
+            value_index = _csv_column(positions, line, column, "--column", "peak")
+            return [peak for peak, _ in _sample_records(records, width, value_index, column,
+                                                         positions.get("complete_summer"))]
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
 
 
 def read_annual_groups(
@@ -255,6 +265,16 @@ def read_annual_groups(
             if not groups:
                 raise ValueError(f"CSV line {header_line}, column {column!r}: no retained peaks. "
                                  "Add rows with finite annual peak values.")
+        if year_column is not None and date_column is not None:
+            for station, peaks in groups.items():
+                # Canonical ISO dates sort chronologically. Keep the peaks in source order.
+                ordered = sorted(peaks, key=lambda peak: peak.year)
+                for earlier, later in pairwise(ordered):
+                    if later.date <= earlier.date:
+                        raise ValueError(f"CSV line {later.line}, column {date_column!r}: station {station!r} "
+                                         f"peak date {later.date} for block-ending year {later.year} must be later "
+                                         f"than {earlier.date} for block-ending year {earlier.year} (line {earlier.line}). "
+                                         f"Check the peak dates and block-ending years in column {year_column!r}.")
     except UnicodeDecodeError as error:
         raise ValueError(f"{path}: invalid UTF-8. Save the CSV as UTF-8 and retry.") from error
     except ValueError as error:

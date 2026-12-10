@@ -39,10 +39,15 @@ def _support_warnings(model: dict) -> list[str]:
     return warnings
 
 
+def _format_rank(rank: float) -> str:
+    return f"{rank:.4e}" if 0 < rank < 0.0001 else f"{rank:.4f}"
+
+
 def _summary(report: dict, csv: Path) -> str:
     lines = []
     daily = report.get("daily")
     block_unit = "year" if daily else "block"
+    has_invalid_fits = False
     for period in report["periods"]:
         lines.append(f"{period['period']:g}-{block_unit} return levels with and without the record")
         for model in period["models"]:
@@ -61,8 +66,12 @@ def _summary(report: dict, csv: Path) -> str:
                 lines.extend(f"    {warning}" for warning in model["reason"].splitlines())
 
         calibration = period["calibration"]
+        draws = calibration["reference_draws"]
+        invalid_fits = []
         gumbel_rank = calibration["gumbel_p"]
-        gumbel = "unavailable" if gumbel_rank is None else f"{gumbel_rank:.4f}"
+        gumbel = "unavailable" if gumbel_rank is None else _format_rank(gumbel_rank)
+        if gumbel_rank is not None and (count := calibration["gumbel_invalid_reference_fits"]):
+            invalid_fits.append(f"Gumbel {count}/{draws}")
         largest_rank = calibration["gev_grid_max_p"]
         gev = "unavailable"
         if largest_rank is not None:
@@ -70,8 +79,15 @@ def _summary(report: dict, csv: Path) -> str:
             grid = (f"shape {shapes[0]:g}" if len(shapes) == 1
                     else f"tested shapes {min(shapes):g} to {max(shapes):g}")
             note = ", descriptive only" if period["models"][1]["status"] == "descriptive" else ""
-            gev = f"{largest_rank:.4f} ({grid}{note})"
+            gev = f"{_format_rank(largest_rank)} ({grid}{note})"
+            invalid_fits.extend(
+                f"GEV shape {shape:g} {count}/{draws}"
+                for shape, count in zip(shapes, calibration["gev_invalid_reference_fits"], strict=True) if count
+            )
         lines.append(f"  Reference ranks: Gumbel {gumbel}, largest GEV rank {gev}.")
+        if invalid_fits:
+            has_invalid_fits = True
+            lines.append(f"  Invalid reference fits: {', '.join(invalid_fits)}.")
 
     source = f"{csv}:{report['record_csv_line']}"
     if daily:
@@ -86,8 +102,11 @@ def _summary(report: dict, csv: Path) -> str:
             if not block["included"]:
                 lines.append(f"  Excluded block {block['year']}: "
                              f"{block['observed_days']}/{block['expected_days']} days present.")
-    lines.append("Ranks count changes at least as large after dividing each series' signed change "
+    valid = "valid " if has_invalid_fits else ""
+    lines.append(f"Ranks count {valid}changes at least as large after dividing each series' signed change "
                  "(with minus without) by its full-fit scale.")
+    if has_invalid_fits:
+        lines.append("Invalid reference fits also count conservatively in the upper tail.")
     lines.append("The reference assumes independent blocks, a stationary model and a GEV shape on the prespecified grid.")
     lines.append("See docs/results.md for how to read the ranks.")
     return "\n".join(lines)

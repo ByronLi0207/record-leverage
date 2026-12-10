@@ -169,6 +169,14 @@ def test_block_csv_audits_an_export_with_spaced_headers_and_grouped_peaks(tmp_pa
     )
 
 
+def test_block_csv_accepts_thousands_separators(tmp_path: Path) -> None:
+    sample = tmp_path / "flows.csv"
+    sample.write_text(
+        'maximum_c\n"1,250"\n"12,480"\n"123,456"\n"1,250.5"\n"-1,250.5"\n"+12,480"\n"1,000,005"\n',
+    )
+    assert read_sample(sample, "maximum_c") == [1250, 12480, 123456, 1250.5, -1250.5, 12480, 1000005]
+
+
 def test_spaced_completeness_header_cannot_admit_an_excluded_record(tmp_path: Path) -> None:
     sample = tmp_path / "flows.csv"
     sample.write_text("peak, Complete_Summer \n1000,true\n1130,true\n9999,false\n1160,true\n1345,true\n")
@@ -198,3 +206,60 @@ def test_block_csv_errors_explain_what_to_correct(
     assert len(output.err.splitlines()) == 1
     for fragment in diagnostics:
         assert fragment in output.err.lower()
+
+
+@pytest.mark.parametrize("number", [
+    "0,125", "0,845", "-0,845", "+000,845", "0,845e0", "01,250", "0,125.5", "0,125,500",
+    "1,2", "1,25", "12,34,567", "1,2500",
+])
+def test_block_csv_rejects_invalid_thousands_grouping(tmp_path: Path, capsys, number: str) -> None:
+    from record_leverage.cli import main
+
+    source = tmp_path / "comma.csv"
+    source.write_text(f'peak_m\n"{number}"\n0.773\n0.899\n0.803\n0.972\n')
+    assert main([str(source), "--column", "peak_m", "--period", "50", "--draws", "99", "--seed", "17"]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert f"{source}: CSV line 2, column 'peak_m'" in output.err
+    assert f"invalid thousands grouping in {number!r}" in output.err
+    assert "decimal point" in output.err
+
+
+@pytest.mark.parametrize("peak_date", ["2023-05-01", "2023-05-22"])
+def test_annual_dates_increase_in_block_year_order(tmp_path: Path, capsys, peak_date: str) -> None:
+    from record_leverage.cli import main
+
+    source = tmp_path / "backward.csv"
+    source.write_text(
+        "station,water_year,peak_m3s,peak_date\n"
+        f"NORTH-FORK,2024,1684,{peak_date}\n"
+        "NORTH-FORK,2023,889,2023-05-22\n"
+        "NORTH-FORK,2021,718,2021-05-19\n"
+        "NORTH-FORK,2022,1288,2022-06-15\n",
+    )
+    target = tmp_path / "backward.out"
+    args = [str(source), "--column", "peak_m3s", "--station-column", "station",
+            "--year-column", "water_year", "--date-column", "peak_date", "--period", "50",
+            "--draws", "99", "--seed", "17", "--summary-csv", str(target)]
+    assert main(args) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert f"{source}: CSV line 2, column 'peak_date'" in output.err
+    assert f"{peak_date} for block-ending year 2024" in output.err
+    assert "2023-05-22 for block-ending year 2023 (line 3)" in output.err
+    assert "Check the peak dates and block-ending years in column 'water_year'." in output.err
+    assert not target.exists()
+
+
+@pytest.mark.parametrize("number", ["9007199254740993", "9.007199254740993e15", '"9,007,199,254,740,993"'])
+def test_block_csv_rejects_large_peaks_rounded_by_float(tmp_path: Path, capsys, number: str) -> None:
+    from record_leverage.cli import main
+
+    source = tmp_path / "big.csv"
+    source.write_text(f"maximum_c\n9007199254740988\n9007199254740990\n9007199254740992\n{number}\n")
+    assert main([str(source), "--period", "50", "--draws", "99", "--seed", "17"]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert f"{source}: CSV line 5, column 'maximum_c'" in output.err
+    assert "cannot be represented exactly as a floating-point number" in output.err
+    assert "subtract a common offset exactly before exporting" in output.err

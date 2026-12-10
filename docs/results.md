@@ -27,7 +27,7 @@ This command replays the archived three-period scan. In each period's `calibrati
 
 For your own data, pass the path to a UTF-8 CSV. Use one row per block in time order and at least four finite maxima. At least two distinct values must remain after removing the record.
 
-The default peak column is `maximum_c`. Header matching ignores case and surrounding spaces. Quote numbers with thousands separators, such as `"1,234.5"`. If the CSV has a `complete_summer` column, set it to `TRUE` for rows to include and `FALSE` for rows to skip.
+The default peak column is `maximum_c`. Header matching ignores case and surrounding spaces. Use a decimal point. Quote numbers with thousands separators, such as `"1,234.5"`. If the CSV has a `complete_summer` column, set it to `TRUE` for rows to include and `FALSE` for rows to skip.
 
 Use `--column` to name a different peak column.
 
@@ -101,7 +101,15 @@ Use one retained row per station and year. Gaps are listed and the fit uses the 
 
 The CSV has one row per station, period and model. It includes the sampled years, block count, record location, both return levels, their signed difference, support checks and the reference rank. For GEV the rank is the largest across the tested shapes.
 
-Without `--station-column` the file name identifies the series. Map `--year-column` for the annual sample span. For annual peak dates, use `--date-column` with at least one of `--year-column`, `--station-column` or `--summary-csv`. Dates use `YYYY-MM-DD`. When the date and block end year are both mapped, the date must fall in the end year or the preceding calendar year. The record's source row is always included. Use `--details` for the full JSON report.
+After a successful analysis, the summary replaces an existing regular output file. Use a path separate from the input CSV. The command rejects an output symlink.
+
+Without `--station-column` the file name identifies the series. Map `--year-column` for the annual sample span. For annual peak dates, use `--date-column` with at least one of `--year-column`, `--station-column` or `--summary-csv`. Dates use `YYYY-MM-DD`. When the date and block end year are both mapped, the date must fall in the end year or the preceding calendar year. Peak dates must increase within each station in block end year order. The record's source row is always included.
+
+Use `--details` for the full station reports as JSON.
+
+```sh
+record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --year-column water_year --date-column peak_date --period 50 --draws 99 --seed 17 --details
+```
 
 ### Match a measurement grid
 
@@ -128,7 +136,7 @@ The maximum rank over a prespecified shape grid controls the test over that fini
 
 ### Kamloops case
 
-The case uses **70 complete summers** and includes the **47.3°C** record in the full fits. All values use the 2021 reference date. Changes use unrounded estimates. The nominal 95% bootstrap intervals for fitted levels and the paired ranges for shifts in new series use 6,399 draws for Gumbel and 1,599 for each likelihood row. Open `docs/index.html` from a checkout to explore the four fits offline. [Case figure](index.html#comparison) · [Case JSON](../validation/case.json) · [Source and complete-summer rules](../data/README.md)
+The case uses **70 complete summers** and includes the **47.3°C** record in the full fits. All values use the 2021 reference date. Changes use unrounded estimates. The nominal 95% bootstrap intervals for fitted levels and the paired ranges for shifts in new series use 6,399 draws for Gumbel and 1,599 for each likelihood row. Open `docs/index.html` from a checkout to explore the four fits offline. [Case HTML source](index.html) · [Case JSON](../validation/case.json) · [Source and complete-summer rules](../data/README.md)
 
 | 50-year level, °C | All summers | Record withheld | Change | Full-fit interval | Simulated shift range |
 | --- | ---: | ---: | ---: | --- | --- |
@@ -145,13 +153,10 @@ Across the preset shape points the GEV L-moment reference ranks for the 50-year 
 
 ### Numerical and simulation checks
 
-- In 6,000 simulated Gumbel series, the **50-year** diagnostic at a nominal 5% level gave **4.87%** false alerts with a fixed reference that reselected the hottest summer. The deliberately mismatched fixed reference deleted an arbitrary summer and gave **99.55%**. [Simulation study](../validation/PERFORMANCE.md)
-- The package fits agree with the independent `lmoments3` implementation across **28** parameters, endpoints and return levels in the public case. The largest absolute difference is **1.68 × 10⁻⁶**. Core tests also check the fitted-Gumbel identity, the known-scale Gumbel identity, positivity of supported fits and likelihood calculations against an independent numerical implementation. [Independent comparison table](../validation/independent-lmom.csv) · [Core tests](../tests/test_core.py)
-- Known-shape stationary GEV false-alert rates were **4.40%–5.27%** across shapes and periods. The additive four-scale shock produced **0/6,000** shift alerts with the default grid. With the known shape, the shift alerted in 5,263 trials (87.72%), with a fitted-support conflict in **1,572** of those alerts. The shock crossed the generating endpoint in 5,089 trials. For an endpoint-preserving three-quarter contraction with a common 5% training budget, the shift and maximum alerted at **8.09%** and **8.37%**, with evaluation null rates of **5.06%** and **4.89%**. [Default and known-shape results](../validation/PERFORMANCE.md) · [Endpoint experiments](../validation/STRESS_SCOPE.md)
-- The former fixed bank gave **5.511%** false alerts for Gumbel and **5.430%** for GEV at the positive grid edge, at a nominal 5%. The follow-up compares redrawn banks and rounded samples. After targeting comparable worst-case false-alert rates across the tested shapes, the shift, maximum and gap each gave **0/24,000** alerts at both tested shock sizes, including with a recalibrated support gate. [Follow-up simulation results](../validation/REVIEW_STUDY.md)
-- At the off-grid shape +0.49, the default grid's false-alert rate was **7.270%** for the archived bank and **6.472%** for a separate bank. The extended grid, rounded-reference experiments and a trimmed L-moment maximum comparison quantify the effects of tail shape and measurement resolution. [Calibration scope](../validation/CALIBRATION_SCOPE.md)
-- In three stationary L-moment settings, the displayed level intervals covered **92.2%–95.5%** and simulated ranges covered independent shifts **83.6%–93.0%** of the time. In the likelihood follow-up, the nominal 95% percentile intervals covered **86.2%–90.0%**. Basic intervals modestly improved observed coverage to **88.1%–91.2%**. The case retains the percentile intervals with an explicit nominal label. [L-moment coverage](../validation/INTERVAL_STUDY.md) · [Likelihood interval comparison](../validation/MLE_INTERVAL_STUDY.md)
-- In the prespecified 1961–2023 external check, the GEV L-moment 50-year shifts were **+0.639°C** for Vancouver's joined airport series and **+0.821°C** for Prince George. The default grid gave **0/6,000** alerts in each endpoint-preserving simulation conditional on the station's fitted shape. [External results](../validation/EXTERNAL_CHECK.md) · [Prespecified plan](../validation/EXTERNAL_PLAN.md)
+- With matched references, stationary false-alert rates stayed near the nominal level, and the default shape grid gave no alerts for the tested short-tailed shocks. [Simulation study](../validation/PERFORMANCE.md) · [Endpoint experiments](../validation/STRESS_SCOPE.md)
+- The case fits agree with an independent L-moment implementation. [Independent comparison table](../validation/independent-lmom.csv) · [Core tests](../tests/test_core.py)
+- Follow-up studies check reference reuse, tail shape, rounding and interval coverage. [Reference reuse](../validation/REVIEW_STUDY.md) · [Tail shape and rounding](../validation/CALIBRATION_SCOPE.md) · [L-moment intervals](../validation/INTERVAL_STUDY.md) · [Likelihood intervals](../validation/MLE_INTERVAL_STUDY.md)
+- The external check applies the diagnostic to two other stations. [External results](../validation/EXTERNAL_CHECK.md) · [Prespecified plan](../validation/EXTERNAL_PLAN.md)
 - Run `make browser` to check the case page's period picker, displayed values, fit warnings and narrow-screen table scrolling. [Reproduction index](../validation/README.md)
 
 ## Limitations

@@ -82,7 +82,10 @@ def read_daily_blocks(
             cell = row[value_index].strip()
             if not cell:
                 continue
-            value = _csv_number(cell, line, value_column)
+            try:
+                value = _csv_number(cell, line, value_column)
+            except ValueError as error:
+                raise ValueError(f"{path}: {error}") from error
             year = day.year + year_offsets[day.month]
             counts[year] += 1
             previous = peaks.get(year)

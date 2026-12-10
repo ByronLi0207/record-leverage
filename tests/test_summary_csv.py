@@ -149,6 +149,7 @@ def test_summary_without_metadata_uses_file_name(tmp_path: Path) -> None:
     source = tmp_path / "maxima.csv"
     source.write_text("maximum_c\n1\n11\n12\n13\n16\n", encoding="utf-8")
     target = tmp_path / "handoff.csv"
+    target.write_text("previous result\n", encoding="utf-8")
 
     assert main([str(source), "--summary-csv", str(target), "--period", "50", *SIMULATION]) == 0
     rows = read_summary(target)
@@ -156,6 +157,30 @@ def test_summary_without_metadata_uses_file_name(tmp_path: Path) -> None:
     assert all(row["station"] == source.name and row["source_file"] == source.name for row in rows)
     assert all(row["record_csv_line"] == "6" and row["record_date"] == "" for row in rows)
     assert all(row["sample_start_year"] == row["sample_end_year"] == "" for row in rows)
+
+
+@pytest.mark.parametrize("existing_target", [True, False], ids=["existing", "dangling"])
+def test_summary_refuses_output_symlink(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], existing_target: bool,
+) -> None:
+    source = tmp_path / "pos.csv"
+    source.write_text("maximum_c\n1\n2\n3\n4\n5\n6\n", encoding="utf-8")
+    approved = tmp_path / "approved.csv"
+    if existing_target:
+        approved.write_text("separate approved file\n", encoding="utf-8")
+    link = tmp_path / "link.csv"
+    link.symlink_to(approved.name)
+
+    result = main([str(source), "--period", "50", "--draws", "19", "--seed", "17",
+                   "--summary-csv", str(link)])
+
+    assert result == 2
+    assert f"{link}: --summary-csv points to a symlink. Choose a regular output file." in capsys.readouterr().err
+    assert link.is_symlink() and link.readlink() == Path(approved.name)
+    if existing_target:
+        assert approved.read_text(encoding="utf-8") == "separate approved file\n"
+    else:
+        assert not approved.exists()
 
 
 def test_daily_summary_uses_retained_block_years(tmp_path: Path) -> None:

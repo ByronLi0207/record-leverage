@@ -36,7 +36,9 @@ def format_missing_years(years: Sequence[int], separator: str) -> str:
 
 def write_summary_csv(path: Path, source: Path, column: str, reports: Sequence[dict]) -> int:
     """Write the table atomically once every station has been analyzed."""
-    path = path.resolve()
+    if path.is_symlink():
+        raise ValueError(f"{path}: --summary-csv points to a symlink. Choose a regular output file.")
+    path = path.parent.resolve() / path.name
     if path.exists() and (not path.is_file() or path.samefile(source)):
         raise ValueError(f"{path}: choose a regular --summary-csv file separate from the input CSV.")
     temporary = None
