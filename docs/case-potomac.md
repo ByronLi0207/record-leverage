@@ -15,7 +15,7 @@ After [installing the tool](../README.md#install), keep the environment active a
 curl -fL 'https://api.waterdata.usgs.gov/ogcapi/v1/collections/peaks/items?monitoring_location_id=USGS-01638500&parameter_code=00060&limit=250&f=csv' -o potomac-usgs.csv
 python3 - <<'PY'
 import csv
-with open("potomac-usgs.csv", newline="", encoding="utf-8") as source:
+with open("potomac-usgs.csv", newline="", encoding="utf-8-sig") as source:
     rows = sorted(csv.DictReader(source), key=lambda row: int(row["water_year"]))
 with open("potomac-peaks.csv", "w", newline="", encoding="utf-8") as target:
     writer = csv.writer(target, lineterminator="\n")

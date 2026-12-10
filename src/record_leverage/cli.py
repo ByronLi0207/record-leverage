@@ -126,10 +126,9 @@ def _season_months(value: str) -> tuple[int, int]:
     return int(match[1]), int(match[2])
 
 
-def _handoff_summary(report: dict, csv: Path, units: str = "") -> str:
+def _handoff_summary(report: dict, csv: Path) -> str:
     station = report["station"]
     block_unit = "year" if report["sample_start_year"] is not None else "block"
-    unit = f" {units}" if units else ""
     lines = []
     for period in report["periods"]:
         changes = []
@@ -139,7 +138,7 @@ def _handoff_summary(report: dict, csv: Path, units: str = "") -> str:
                 changes.append(f"{name} unavailable")
             else:
                 note = " (descriptive only)" if model["status"] == "descriptive" else ""
-                changes.append(f"{name} {model['delta']:+.6g}{unit}{note}")
+                changes.append(f"{name} {model['delta']:+.6g}{note}")
         lines.append(f"{station}, {period['period']:g}-{block_unit} return level change "
                      f"with the record included. {', '.join(changes)}.")
     lines.append(_record_summary(report, csv))
@@ -300,7 +299,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.summary_csv is not None:
             written = write_summary_csv(args.summary_csv, args.csv, value_column, reports)
         if report_file is not None:
-            written = write_handoff(
+            written, conclusion = write_handoff(
                 report_file, args.csv, reports, units=units, data_source=data_source, peak_column=value_column,
                 station_column=args.station_column, year_column=args.year_column,
                 date_column=date_column if args.daily else args.date_column,
@@ -308,13 +307,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.output == "json":
             result = {"stations": reports} if args.station_column is not None else reports[0]
             print(json.dumps(result, indent=2, allow_nan=False))
+        elif report_file is not None:
+            print(conclusion)
+            print(f"Wrote {written} handoff rows to {report_file}.")
         elif handoff:
             for report in reports:
-                print(_handoff_summary(report, args.csv, units))
+                print(_handoff_summary(report, args.csv))
             if args.summary_csv is not None:
                 print(f"Wrote {written} summary rows to {args.summary_csv}.")
-            if report_file is not None:
-                print(f"Wrote {written} handoff rows to {report_file}.")
         else:
             print(_summary(reports[0], args.csv))
     except (OSError, ValueError, RuntimeError) as error:

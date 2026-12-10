@@ -2,6 +2,7 @@
 
 import csv
 from itertools import combinations
+import json
 from math import log
 from pathlib import Path
 from statistics import mean
@@ -35,9 +36,10 @@ def test_handoff_csv_preserves_context_and_matches_independent_fit(tmp_path, cap
     target = tmp_path / "review.csv"
     assert main([*handoff_args, "--handoff", str(target)]) == 0
     stdout = capsys.readouterr().out.splitlines()
-    assert stdout[0].startswith("0009, 50-year return level change")
-    assert " cfs" in stdout[0]
-    assert stdout[-1] == f"Wrote 4 handoff rows to {target}."
+    conclusion, location = stdout
+    assert conclusion.startswith("Largest percent change by magnitude is ")
+    assert "0009" in conclusion
+    assert Path(location.removeprefix("Wrote 4 handoff rows to ").removesuffix(".")) == target
     assert target.read_bytes().startswith(b"\xef\xbb\xbf")
     with target.open(newline="", encoding="utf-8-sig") as stream:
         rows = list(csv.DictReader(stream))
@@ -52,9 +54,17 @@ def test_handoff_csv_preserves_context_and_matches_independent_fit(tmp_path, cap
         "Units": "cfs", "First year": "2018", "Last year": "2024",
         "Peaks used": "5", "Missing years": "2021-2022", "Record": "1600.0",
         "Record year": "2024", "Record date": "2023-08-11", "Record CSV line": "8",
-        "Draws per shape": "19", "Seed": "17", "Seed mode": "Fixed", "GEV shapes": "-0.2 0.1",
+        "Seed": "17",
     }
     assert {key: rows[0][key] for key in metadata} == metadata
+    assert json.loads(rows[0]["Replay settings"]) == {
+        "Peak column": "peak flow (cfs)", "Station column": "station id",
+        "Year column": "water year", "Date column": "peak date", "Period unit": "years",
+        "Draws per shape": 19, "GEV shapes": [-0.2, 0.1], "Seed mode": "Fixed",
+        "Reference measurement": {"kind": "continuous"},
+    }
+    assert all(row["Seed"] == row["Replay settings"] == "" for row in rows[1:])
+    assert all(any(row[column] for row in rows) for column in rows[0])
     assert (rows[0]["Fit status"], rows[1]["Fit status"]) == ("OK", "Descriptive only")
     assert "excludes at least one observation" in rows[1]["Fit note"]
     assert 0 < float(rows[0]["Reference rank"]) <= 1
@@ -77,14 +87,20 @@ def test_handoff_csv_preserves_context_and_matches_independent_fit(tmp_path, cap
 def test_handoff_markdown_is_ready_to_paste(tmp_path, capsys, handoff_args):
     target = tmp_path / "review.md"
     assert main([*handoff_args, "--handoff", str(target)]) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == f"Wrote 4 handoff rows to {target}."
+    conclusion, location = capsys.readouterr().out.splitlines()
+    assert "descriptive only" in conclusion
+    assert Path(location.removeprefix("Wrote 4 handoff rows to ").removesuffix(".")) == target
     report = target.read_text(encoding="utf-8")
     assert "Synthetic café export \\| June" in report
-    assert "| Station | Return period (years) | Model | With record (cfs) | Without record (cfs) |" in report
-    assert "| 0009 | 100 | GEV (L-moments) |" in report
+    assert ("| Station | Return period (years) | Model | With record | Without record | Change (%) | "
+            "Fit status | Reference rank |") in report
+    assert "| 0009 | 100 | GEV |" in report
+    assert "Levels and peaks are in cfs. Both models use L-moments." in report
+    assert "OK means both fits passed the support check." in report
+    assert "stationary, independent blocks" in report
     assert "Descriptive only" in report and "excludes at least one observation" in report
     assert "2021-2022" in report and "2023-08-11" in report
-    assert "19 draws per shape" in report and "-0.2 0.1" in report and "seed 17 (fixed)" in report
+    assert "19 draws per shape" in report and "-0.2 0.1" in report and "Fixed seed 17." in report
 
 
 def test_handoff_date_error_names_original_line_and_keeps_previous_file(tmp_path, capsys, handoff_args):
@@ -128,12 +144,17 @@ def test_handoff_can_replay_a_report_with_a_fresh_seed(tmp_path, capsys, handoff
         rows = list(csv.DictReader(stream))
     seed = rows[0]["Seed"]
     assert seed.isdecimal()
-    assert all(row["Seed"] == seed and row["Seed mode"] == "Fresh" for row in rows)
+    settings = json.loads(rows[0]["Replay settings"])
+    assert settings["Seed mode"] == "Fresh"
+    assert all(row["Seed"] == "" for row in rows[1:])
 
     assert main([*args, "--seed", seed, "--handoff", str(replay)]) == 0
     assert capsys.readouterr().err == ""
     with replay.open(newline="", encoding="utf-8-sig") as stream:
-        assert list(csv.DictReader(stream)) == [dict(row, **{"Seed mode": "Fixed"}) for row in rows]
+        replay_rows = list(csv.DictReader(stream))
+    assert json.loads(replay_rows[0].pop("Replay settings")) == dict(settings, **{"Seed mode": "Fixed"})
+    rows[0].pop("Replay settings")
+    assert replay_rows == rows
 
 
 def test_monthly_example_matches_independent_gev_fit(tmp_path, capsys):
@@ -143,10 +164,17 @@ def test_monthly_example_matches_independent_gev_fit(tmp_path, capsys):
                  "--year-column", "Water Year", "--date-column", "Peak Date",
                  "--period", "50", "--period", "100", "--draws", "9999", "--seed", "17",
                  "--handoff", str(target), "--units", "cfs", "--source", "Synthetic monthly peak example"]) == 0
-    assert "00015003 is missing year 2015." in capsys.readouterr().out
+    conclusion, location = capsys.readouterr().out.splitlines()
+    percent, station = conclusion.removeprefix("Largest percent change by magnitude is ").split("%", 1)
+    assert float(percent) == pytest.approx(43.02827785, abs=0.0001)
+    assert station == " at 00015002 (GEV, 100 years)."
+    assert Path(location.removeprefix("Wrote 12 handoff rows to ").removesuffix(".")) == target
     with target.open(newline="", encoding="utf-8-sig") as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 12
+    assert "Fit note" not in rows[0]
+    assert sum(bool(row["Seed"]) for row in rows) == 1
+    assert {row["Missing years"] for row in rows if row["Station"] == "00015003"} == {"2015"}
     assert {row["Station"]: int(row["Peaks used"]) for row in rows} == {
         "00015001": 51, "00015002": 51, "00015003": 50,
     }
@@ -158,3 +186,24 @@ def test_monthly_example_matches_independent_gev_fit(tmp_path, capsys):
         assert float(row["With record"]) == pytest.approx(with_record, abs=0.0001)
         assert float(row["Without record"]) == pytest.approx(without_record, abs=0.0001)
         assert float(row["Change (%)"]) == pytest.approx(percent)
+
+
+def test_daily_handoff_keeps_block_and_rounding_settings(tmp_path):
+    source = Path(__file__).parents[1] / "examples" / "daily-river-flow.csv"
+    args = [str(source), "--daily", "--column", "Flow_CFS", "--date-column", "Date",
+            "--season-months", "2-2", "--min-coverage", "0.95", "--period", "50", "--draws", "9",
+            "--seed", "17", "--rounding-quantum", "1", "--reference-location", "600",
+            "--reference-scale", "100", "--units", "cfs", "--source", "Synthetic daily flow example"]
+    target = tmp_path / "daily.csv"
+    assert main([*args, "--handoff", str(target)]) == 0
+    with target.open(newline="", encoding="utf-8-sig") as stream:
+        settings = json.loads(next(csv.DictReader(stream))["Replay settings"])
+    assert settings["Daily blocks"] == {"season_months": [2, 2], "min_coverage": 0.95}
+    assert settings["Reference measurement"] == {
+        "kind": "nearest", "quantum": 1.0, "location": 600.0, "scale": 100.0, "origin": 0.0,
+    }
+    target = tmp_path / "daily.md"
+    assert main([*args, "--handoff", str(target)]) == 0
+    report = target.read_text(encoding="utf-8")
+    assert "Daily blocks use months 2-2, minimum coverage 0.95." in report
+    assert "Nearest bins (quantum 1.0, location 600.0, scale 100.0, origin 0.0)." in report
