@@ -1,0 +1,3 @@
+﻿station_id,water_year,peak_date,peak_flow,flow_unit,qualifiers,source_line,exclusion_reason
+DEMO-0013,2025,3/10/2025,"57,500",ft^3/s,DAMFAILURE,258,Excluded qualifier: DAMFAILURE
+DEMO-0014,1941,1941-03-04,"44,000",ft^3/s,MAXDAILYMEAN,259,Excluded qualifier: MAXDAILYMEAN

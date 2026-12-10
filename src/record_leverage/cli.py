@@ -12,7 +12,7 @@ import sys
 
 from .audit import DRAW_COUNT, PERIODS, SHAPES, RoundedReference, analyze
 from .daily import read_daily_blocks
-from .data import read_annual_groups, read_sample_rows
+from .data import read_annual_groups, read_peak_exclusions, read_sample_rows
 from .handoff import write_handoff
 from .summary_csv import format_missing_years, write_summary_csv
 
@@ -159,6 +159,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                              help="write one row per station, return period and model")
     file_output.add_argument("--handoff", type=Path, metavar="FILE",
                              help="write a report-ready .csv or .md with --units and --source")
+    parser.add_argument("--exclusions-csv", type=Path, metavar="FILE",
+                        help="include the screening log and record qualifiers in an annual --handoff")
     parser.add_argument("--units", help="units of the peak values for --handoff (for example, cfs)")
     parser.add_argument("--source", help="data source to cite in the handoff")
     parser.add_argument("--station-column", help="group annual peaks by the station in this column")
@@ -201,6 +203,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError("--units and --source require --handoff FILE.")
         mapped = args.station_column is not None or args.year_column is not None
         handoff = args.summary_csv is not None or report_file is not None or mapped
+        exclusion_log = args.exclusions_csv
+        if exclusion_log is not None and (report_file is None or args.daily
+                                          or args.station_column is None or args.year_column is None):
+            raise ValueError("--exclusions-csv requires an annual --handoff with --station-column and --year-column.")
         if args.daily and mapped:
             raise ValueError("--station-column and --year-column require annual peaks. "
                              "Remove --daily or remove the two annual column options.")
@@ -233,10 +239,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             if handoff:
                 groups = read_annual_groups(args.csv, value_column, station_column=args.station_column,
                                             year_column=args.year_column, date_column=args.date_column,
-                                            allow_slash_dates=report_file is not None)
+                                            allow_slash_dates=report_file is not None,
+                                            include_qualifiers=exclusion_log is not None)
             else:
                 groups = {args.csv.name: read_sample_rows(args.csv, value_column)}
 
+        exclusions = read_peak_exclusions(exclusion_log) if exclusion_log is not None else []
         reports = []
         for station, rows in groups.items():
             if handoff and blocks is None and len(rows) < 4:
@@ -286,6 +294,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 annual_record = rows[record_index]
                 report["record_year"] = annual_record.year
                 report["record_date"] = annual_record.date
+                if exclusion_log is not None:
+                    report["record_qualifiers"] = annual_record.qualifiers
                 years = {row.year for row in rows if row.year is not None}
             if handoff:
                 report["station"] = station
@@ -303,13 +313,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 report_file, args.csv, reports, units=units, data_source=data_source, peak_column=value_column,
                 station_column=args.station_column, year_column=args.year_column,
                 date_column=date_column if args.daily else args.date_column,
+                exclusion_log=exclusion_log, exclusions=exclusions,
             )
         if args.output == "json":
             result = {"stations": reports} if args.station_column is not None else reports[0]
             print(json.dumps(result, indent=2, allow_nan=False))
         elif report_file is not None:
             print(conclusion)
-            print(f"Wrote {written} handoff rows to {report_file}.")
+            extra = ""
+            if exclusion_log is not None:
+                label = "exclusion" if len(exclusions) == 1 else "exclusions"
+                extra = f" and {len(exclusions)} {label}"
+            print(f"Wrote {written} handoff rows{extra} to {report_file}.")
         elif handoff:
             for report in reports:
                 print(_handoff_summary(report, args.csv))

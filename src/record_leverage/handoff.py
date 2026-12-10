@@ -3,12 +3,14 @@
 from collections.abc import Sequence
 import csv
 from html import escape
+from importlib.metadata import version
 import json
 from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TextIO
 
+from .data import ExcludedPeak
 from .summary_csv import _REFERENCE_KEYS, format_missing_years
 
 
@@ -20,6 +22,16 @@ _COLUMNS = (
 )
 _MAPPING_COLUMNS = ("Peak column", "Station column", "Year column", "Date column")
 _STATUS = {"ok": "OK", "descriptive": "Descriptive only", "unavailable": "Unavailable"}
+_SCREENED_COLUMNS = (
+    "Row type", "Station", "Return period", "Model", "With record", "Without record",
+    "Change", "Change (%)", "Fit status", "Fit note", "Reference rank",
+    "First year", "Last year", "Peaks used", "Missing years",
+    "Peak", "Water year", "Peak date", "Qualifier", "CSV line", "Peak units", "Reason", "Seed",
+)
+_QUALIFIER_MEANINGS = {
+    "UNKNOWNREGULATION": "Regulation or diversion affected this peak to an unknown degree.",
+    "MAXDAILYMEAN": "The value is a maximum daily mean.",
+}
 
 
 def _rows(reports: Sequence[dict], metadata: dict) -> list[dict]:
@@ -36,6 +48,7 @@ def _rows(reports: Sequence[dict], metadata: dict) -> list[dict]:
             "Record year": report.get("record_year"),
             "Record date": report.get("record_date"),
             "Record CSV line": report["record_csv_line"],
+            "Qualifier": report.get("record_qualifiers"),
             "Seed": report["reference_seed"],
         }
         for period in report["periods"]:
@@ -70,7 +83,9 @@ def _md_cell(value: object) -> str:
     return escape(" ".join(str(value).splitlines()), quote=False).replace("\\", "\\\\").replace("|", r"\|")
 
 
-def _write_markdown(stream: TextIO, rows: list[dict], settings: dict) -> None:
+def _write_markdown(
+    stream: TextIO, rows: list[dict], settings: dict, exclusions: list[dict] | None,
+) -> None:
     first = rows[0]
     units = _md_cell(first["Units"])
     print("# Record sensitivity handoff\n", file=stream)
@@ -80,7 +95,19 @@ def _write_markdown(stream: TextIO, rows: list[dict], settings: dict) -> None:
     if daily := settings.get("Daily blocks"):
         start, end = daily["season_months"]
         print(f"Daily blocks use months {start}-{end}, minimum coverage {daily['min_coverage']!r}.", file=stream)
-    print(f"Levels and peaks are in {units}. Both models use L-moments.", file=stream)
+    peaks = "retained peaks" if exclusions is not None else "peaks"
+    print(f"Levels and {peaks} are in {units}. Both models use L-moments.", file=stream)
+    measurement = settings["Reference measurement"]
+    reference = "Continuous reference."
+    if measurement["kind"] == "nearest":
+        bins = ", ".join(f"{key} {measurement[key]!r}" for key in ("quantum", "location", "scale", "origin"))
+        reference = f"Nearest bins ({bins})."
+    shapes = " ".join(repr(shape) for shape in settings["GEV shapes"])
+    fixed = settings["Seed mode"] == "Fixed"
+    seed = f" Fixed seed {first['Seed']}." if fixed else ""
+    replay = f"The reference uses {settings['Draws per shape']} draws per shape and GEV shapes {shapes}. {reference}{seed}"
+    if exclusions is not None:
+        print(f"Record Leverage version {settings['Version']}. {replay}", file=stream)
     period = f"Return period ({settings['Period unit']})"
     keys = ("Station", "Return period", "Model", "With record", "Without record",
             "Change (%)", "Fit status", "Reference rank")
@@ -95,16 +122,8 @@ def _write_markdown(stream: TextIO, rows: list[dict], settings: dict) -> None:
     print("OK means both fits passed the support check. Reference ranks compare the scale-adjusted change "
           "with simulated changes under stationary, independent blocks.", file=stream)
     print("The GEV reference rank is the largest across the tested shapes.", file=stream)
-    measurement = settings["Reference measurement"]
-    reference = "Continuous reference."
-    if measurement["kind"] == "nearest":
-        bins = ", ".join(f"{key} {measurement[key]!r}" for key in ("quantum", "location", "scale", "origin"))
-        reference = f"Nearest bins ({bins})."
-    shapes = " ".join(repr(shape) for shape in settings["GEV shapes"])
-    fixed = settings["Seed mode"] == "Fixed"
-    seed = f" Fixed seed {first['Seed']}." if fixed else ""
-    print(f"\nThe reference uses {settings['Draws per shape']} draws per shape and "
-          f"GEV shapes {shapes}. {reference}{seed}", file=stream)
+    if exclusions is None:
+        print(f"\n{replay}", file=stream)
     print("\nPeaks by station\n", file=stream)
     stations = {row["Station"]: row for row in rows}
     for row in stations.values():
@@ -113,9 +132,18 @@ def _write_markdown(stream: TextIO, rows: list[dict], settings: dict) -> None:
         year = f", year {row['Record year']}" if row["Record year"] is not None else ""
         stamp = f", {row['Record date']}" if row["Record date"] else ""
         seed = "" if fixed else f" Fresh reference seed {row['Seed']}."
+        qualifier = ""
+        if exclusions is not None:
+            qualifier = f" Qualifier {_md_cell(row['Qualifier'])}." if row["Qualifier"] else " No qualifier recorded."
         print(f"- {_md_cell(row['Station'])} has {row['Peaks used']} peaks{span}. "
-              f"Record {_md_cell(row['Record'])}{year}{stamp}, CSV line {row['Record CSV line']}.{gaps}{seed}",
+              f"Record {_md_cell(row['Record'])}{year}{stamp}, CSV line {row['Record CSV line']}.{qualifier}{gaps}{seed}",
               file=stream)
+    if exclusions is not None:
+        _write_exclusion_table(stream, exclusions, settings)
+        if meanings := settings.get("Qualifier meanings"):
+            print(file=stream)
+            for code, meaning in meanings.items():
+                print(f"- {code}. {meaning}", file=stream)
     notes = dict.fromkeys((row["Station"], row["Model"], row["Fit note"]) for row in rows if row["Fit note"])
     if notes:
         print("\nFit notes\n", file=stream)
@@ -123,14 +151,34 @@ def _write_markdown(stream: TextIO, rows: list[dict], settings: dict) -> None:
             print(f"- {_md_cell(station)}, {model.removesuffix(' (L-moments)')}. {_md_cell(note)}", file=stream)
 
 
-def _write_csv(stream: TextIO, rows: list[dict], settings: dict) -> None:
-    columns = [key for key in _COLUMNS if any(row[key] not in (None, "") for row in rows)]
+def _write_exclusion_table(stream: TextIO, exclusions: list[dict], settings: dict) -> None:
+    print("\nExcluded peaks\n", file=stream)
+    print(f"Screening log {_md_cell(settings['Screening log'])}. ", end="", file=stream)
+    if not exclusions:
+        print("No peaks were excluded.", file=stream)
+        return
+    print("Line numbers refer to the original source CSV.", file=stream)
+    if units := settings.get("Screening log units"):
+        print(f"Excluded peak values are in {_md_cell(units)}.", file=stream)
+    keys = ("Station", "Water year", "Peak date", "Peak", "Peak units", "Qualifier", "CSV line", "Reason")
+    keys = tuple(key for key in keys if any(row.get(key) not in (None, "") for row in exclusions))
+    labels = {"CSV line": "Source CSV line", "Reason": "Why excluded"}
+    print("\n| " + " | ".join(labels.get(key, key) for key in keys) + " |", file=stream)
+    print("| " + " | ".join("---" for _ in keys) + " |", file=stream)
+    for row in exclusions:
+        print("| " + " | ".join(_md_cell(row[key]) for key in keys) + " |", file=stream)
+
+
+def _write_csv(
+    stream: TextIO, rows: list[dict], settings: dict, column_order: tuple[str, ...] = _COLUMNS,
+) -> None:
+    columns = [key for key in column_order if any(row.get(key) not in (None, "") for row in rows)]
     writer = csv.DictWriter(stream, [*columns, "Replay settings"])
     writer.writeheader()
     seen = set()
     fixed = settings["Seed mode"] == "Fixed"
     for row in rows:
-        values = {key: row[key] for key in columns}
+        values = {key: row.get(key) for key in columns}
         if not seen:
             values["Replay settings"] = json.dumps(settings, ensure_ascii=False)
         elif fixed or row["Station"] in seen:
@@ -154,6 +202,7 @@ def _conclusion(rows: list[dict], period_unit: str) -> str:
 def write_handoff(
     path: Path, source: Path, reports: Sequence[dict], *, units: str, data_source: str,
     peak_column: str, station_column: str | None, year_column: str | None, date_column: str | None,
+    exclusion_log: Path | None = None, exclusions: Sequence[ExcludedPeak] = (),
 ) -> tuple[int, str]:
     """Write a handoff and return the row count and a short conclusion."""
     if path.is_symlink():
@@ -161,6 +210,8 @@ def write_handoff(
     path = path.parent.resolve() / path.name
     if path.exists() and (not path.is_file() or path.samefile(source)):
         raise ValueError(f"{path}: choose a regular --handoff file separate from the input CSV.")
+    if exclusion_log is not None and path.exists() and path.samefile(exclusion_log):
+        raise ValueError(f"{path}: choose a --handoff file separate from the exclusions CSV.")
     first = reports[0]
     calibration = first["periods"][0]["calibration"]
     settings = {
@@ -179,12 +230,34 @@ def write_handoff(
         settings["Daily blocks"] = {key: daily[key] for key in ("season_months", "min_coverage")}
     metadata = {"Units": units, "Data source": data_source, "Input file": source.name}
     rows = _rows(reports, metadata)
+    excluded_rows = None
+    if exclusion_log is not None:
+        settings.update({**metadata, "Screening log": exclusion_log.name, "Version": version("record-leverage")})
+        log_units = {peak.units for peak in exclusions if peak.units}
+        if len(log_units) == 1:
+            settings["Screening log units"] = next(iter(log_units))
+        excluded_rows = [{
+            "Row type": "Excluded peak", "Station": peak.station, "Water year": peak.year,
+            "Peak date": peak.date or None, "Peak": peak.value,
+            "Peak units": (peak.units or None) if len(log_units) > 1 else None,
+            "Qualifier": peak.qualifiers or None, "CSV line": peak.source_line, "Reason": peak.reason,
+        } for peak in exclusions]
+        codes = {code.strip().upper() for row in (*rows, *excluded_rows) for code in (row["Qualifier"] or "").split(",")}
+        if meanings := {code: meaning for code, meaning in _QUALIFIER_MEANINGS.items() if code in codes}:
+            settings["Qualifier meanings"] = meanings
     markdown = path.suffix.lower() == ".md"
     with TemporaryDirectory(dir=path.parent) as folder:
         temporary = Path(folder) / path.name
         with temporary.open("w", newline="", encoding="utf-8" if markdown else "utf-8-sig") as stream:
             if markdown:
-                _write_markdown(stream, rows, settings)
+                _write_markdown(stream, rows, settings, excluded_rows)
+            elif excluded_rows is not None:
+                comparisons = [{
+                    **row,
+                    "Row type": "Comparison", "Peak": row["Record"], "Water year": row["Record year"],
+                    "Peak date": row["Record date"], "CSV line": row["Record CSV line"],
+                } for row in rows]
+                _write_csv(stream, comparisons + excluded_rows, settings, _SCREENED_COLUMNS)
             else:
                 _write_csv(stream, rows, settings)
         temporary.replace(path)

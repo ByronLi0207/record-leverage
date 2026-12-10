@@ -149,6 +149,40 @@ Map the annual peak date column to accept `YYYY-MM-DD`, `M/D/YYYY` (month first)
 
 Change (%) divides the signed change by the level without the record, then multiplies by 100. A zero baseline leaves the percent blank in CSV and shows a dash in Markdown. Replay the same input with the listed periods and settings. If each station has a fresh seed, replay stations separately using their recorded seeds.
 
+### Include qualifiers and screening exclusions
+
+Use the annual peaks and exclusion log from the same screening run. The [screening script](case-potomac.md#screen-discharge-qualifiers-before-fitting) writes both from a local CSV. For your own input, you can save a [USGS Peaks CSV](https://api.waterdata.usgs.gov/ogcapi/v1/collections/peaks) for discharge (`parameter_code=00060`) before screening.
+
+This example uses [synthetic screened peaks](../examples/screened-river-peaks.csv) and a [synthetic exclusion log](../examples/river-peak-exclusions.csv) with invented station records. Use the units of the screened input and give the original data source with `--source`.
+
+```sh
+record-leverage examples/screened-river-peaks.csv --column peak_flow --station-column station_id \
+  --year-column water_year --date-column peak_date --exclusions-csv examples/river-peak-exclusions.csv \
+  --period 50 --period 100 --seed 17 --units cfs --source 'Synthetic river peaks' --handoff screened-review.md
+```
+
+```text
+Largest percent change by magnitude is +17.5532% at DEMO-0012 (GEV, 100 years).
+Wrote 16 handoff rows and 2 exclusions to screened-review.md.
+```
+
+At a 10% review threshold for the GEV 100-year level, only `DEMO-0012` needs a closer look. The level rises from 18041.1 to 21207.9 cfs with the record. The station note gives the original qualifier.
+
+> - DEMO-0012 has 85 peaks, 1941–2025. Record 28100, year 1960, 1959-11-23, CSV line 107. Qualifier UNKNOWNREGULATION,ESTIMATED.
+
+The report shows both exclusions. The peak values below are in ft^3/s.
+
+| Station | Water year | Peak date | Peak | Qualifier | Source CSV line | Why excluded |
+| --- | --- | --- | --- | --- | --- | --- |
+| DEMO-0013 | 2025 | 3/10/2025 | 57500 | DAMFAILURE | 258 | Excluded qualifier: DAMFAILURE |
+| DEMO-0014 | 1941 | 1941-03-04 | 44000 | MAXDAILYMEAN | 259 | Excluded qualifier: MAXDAILYMEAN |
+
+The screened peaks need a `qualifiers` column. An empty cell is allowed. The log uses `station_id`, `water_year`, `peak_date`, `peak_flow`, `flow_unit`, `qualifiers`, `source_line`, and `exclusion_reason`. Keep the full log, including exclusions before or after the fitted years. Use a log with just the header when screening kept every peak.
+
+The station notes give the record's qualifier and the line in the screened CSV. The excluded peaks table gives the original source CSV line and the logged reason. `UNKNOWNREGULATION` means regulation or diversion affected the peak to an unknown degree. [USGS qualifier definitions](https://api.waterdata.usgs.gov/docs/ogcapi/migration/#qualifier-code-mapping)
+
+For a spreadsheet, use `--handoff screened-review.csv`. Filter **Row type** to show comparisons or excluded peaks. **CSV line** points to the screened input for a comparison or to the original source for an exclusion. **Replay settings** on the first row lists the files, units, software version, and simulation settings. In Excel, import **Station** and **Seed** as Text.
+
 ### Match a measurement grid
 
 For observations recorded on a known measurement grid, pass `--rounding-quantum`, `--reference-location` and `--reference-scale` together. The location and scale must be known or fixed by the null for the exchangeability argument. Data-fitted nuisance values give a descriptive sensitivity calculation. Set `--rounding-origin` if the grid starts at an offset from zero.

@@ -42,6 +42,19 @@ class SampleRow:
 class AnnualPeak(SampleRow):
     year: int | None
     date: str | None
+    qualifiers: str = ""
+
+
+@dataclass(frozen=True)
+class ExcludedPeak:
+    station: str
+    year: int
+    date: str
+    value: float | None
+    units: str
+    qualifiers: str
+    source_line: int
+    reason: str
 
 
 def verify_station_member(source: Path, manifest: Path) -> bytes:
@@ -210,7 +223,7 @@ def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
 
 def read_annual_groups(
     path: Path, column: str, *, station_column: str | None, year_column: str | None, date_column: str | None,
-    allow_slash_dates: bool = False,
+    allow_slash_dates: bool = False, include_qualifiers: bool = False,
 ) -> dict[str, list[AnnualPeak]]:
     """Read annual peaks in source order, with one retained peak per station and year."""
     groups: dict[str, list[AnnualPeak]] = {}
@@ -220,6 +233,10 @@ def read_annual_groups(
             records = _csv_records(stream)
             header_line, width, positions = _csv_header(records)
             value_index = _csv_column(positions, header_line, column, "--column", "peak")
+            qualifier_index = positions.get("qualifiers") if include_qualifiers else None
+            if include_qualifiers and qualifier_index is None:
+                raise ValueError(f"CSV line {header_line}, column 'qualifiers': missing header. "
+                                 "Add it or use the screened peaks CSV from the screening script.")
             indices = {
                 name: _csv_column(positions, header_line, name, option, label)
                 for name, option, label in (
@@ -264,7 +281,8 @@ def read_annual_groups(
                                          f"the block-ending year {year} (column {year_column!r}) or the preceding "
                                          "calendar year. Check the peak date and the block-ending year.")
                     stamp = peak_date.isoformat()
-                groups.setdefault(station, []).append(AnnualPeak(peak.value, peak.line, year, stamp))
+                qualifiers = _csv_cell(row, qualifier_index) if qualifier_index is not None else ""
+                groups.setdefault(station, []).append(AnnualPeak(peak.value, peak.line, year, stamp, qualifiers))
             if not groups:
                 raise ValueError(f"CSV line {header_line}, column {column!r}: no retained peaks. "
                                  "Add rows with finite annual peak values.")
@@ -283,6 +301,50 @@ def read_annual_groups(
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
     return groups
+
+
+def read_peak_exclusions(path: Path) -> list[ExcludedPeak]:
+    """Read the screening script's log, keeping every original source row reference."""
+    fields = ("station_id", "water_year", "peak_date", "peak_flow", "flow_unit", "qualifiers",
+              "source_line", "exclusion_reason")
+    excluded = []
+    try:
+        with path.open(newline="", encoding="utf-8-sig") as stream:
+            records = _csv_records(stream)
+            header_line, width, positions = _csv_header(records)
+            for name in fields:
+                if name not in positions:
+                    raise ValueError(f"CSV line {header_line}, column {name!r}: missing header. "
+                                     "Add it or use the exclusions CSV from the screening script.")
+            for line, row in records:
+                if not any(cell.strip() for cell in row):
+                    continue
+                if len(row) != width:
+                    column = next((name for name, index in positions.items() if index == len(row)), width + 1)
+                    raise ValueError(f'CSV line {line}, column {column!r}: match the header width and quote '
+                                     'values with commas, such as "1,500".')
+                station, year, stamp, flow, units, qualifiers, source_line, reason = (
+                    _csv_cell(row, positions[name]) for name in fields
+                )
+                for name, value, fix in (
+                    ("station_id", station, "Enter the original station ID."),
+                    ("exclusion_reason", reason, "Enter why this peak was excluded."),
+                    ("flow_unit", units or not flow, "Enter the unit from the source CSV."),
+                ):
+                    if not value:
+                        raise ValueError(f"CSV line {line}, column {name!r}: missing value. {fix}")
+                if not re.fullmatch(r"[0-9]{1,4}", year) or int(year) == 0:
+                    raise ValueError(f"CSV line {line}, column 'water_year': enter a whole year from 1 to 9999.")
+                if not re.fullmatch(r"[0-9]+", source_line) or int(source_line) == 0:
+                    raise ValueError(f"CSV line {line}, column 'source_line': enter the original CSV line number "
+                                     "as a positive integer.")
+                value = _csv_number(flow, line, "peak_flow") if flow else None
+                excluded.append(ExcludedPeak(station, int(year), stamp, value, units, qualifiers, int(source_line), reason))
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{path}: invalid UTF-8. Save the CSV as UTF-8 and retry.") from error
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
+    return excluded
 
 
 def _annual_date(stamp: str, allow_slash_dates: bool) -> date:
