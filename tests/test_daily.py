@@ -1,0 +1,146 @@
+import json
+from pathlib import Path
+
+from lmoments3 import distr
+import pytest
+
+from record_leverage.cli import main
+
+
+def test_daily_audit_uses_complete_blocks_and_matches_independent_fits(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    peaks = {2018: 1105.5, 2019: 1160.0, 2022: 1250.0, 2023: 1320.0, 2024: 1470.5}
+    rows = []
+    for year, peak in peaks.items():
+        for day in range(1, 30 if year == 2024 else 29):
+            value = peak if day == 1 or (year, day) == (2024, 3) else 850 + day
+            note = '"record\r\nchecked"' if (year, day) == (2024, 1) else "observed"
+            rows.append(f'{year}-02-{day:02d},"{value:,.2f}",{note}')
+    rows.extend(f"2020-02-{day:02d},8000,incomplete" for day in range(1, 29))
+    rows.extend(["2020-02-29,,missing", "2024-03-01,9000,outside season"])
+    content = "\r\n  DATE  , Flow ,note\r\n\r\n" + "\r\n".join(reversed(rows)) + "\r\n"
+    date_line = 1 + content[:content.index("2024-02-01")].count("\r\n")
+    source = tmp_path / "flows.csv"
+    source.write_bytes(content.encode("utf-8-sig"))
+
+    assert main([str(source), "--daily", "--column", "flow", "--season-months", "2-2",
+                 "--period", "50", "--shape", "0", "--draws", "19", "--seed", "2"]) == 0
+    output = capsys.readouterr()
+    assert output.err == ""
+    report = json.loads(output.out)
+    assert (report["n"], report["record_index"], report["record_value"]) == (5, 4, 1470.5)
+    assert (report["record_date"], report["record_block_year"], report["record_csv_line"]) == (
+        "2024-02-01", 2024, date_line,
+    )
+    daily = report["daily"]
+    assert daily["season_months"] == [2, 2]
+    assert daily["min_coverage"] == 1
+    blocks = daily["blocks"]
+    assert [(
+        block["year"], block["observed_days"], block["expected_days"],
+        block["included"], block["maximum"],
+    ) for block in blocks] == [
+        (2018, 28, 28, True, 1105.5),
+        (2019, 28, 28, True, 1160.0),
+        (2020, 28, 29, False, None),
+        (2021, 0, 28, False, None),
+        (2022, 28, 28, True, 1250.0),
+        (2023, 28, 28, True, 1320.0),
+        (2024, 29, 29, True, 1470.5),
+    ]
+    assert [block["maximum_date"] for block in blocks] == [
+        "2018-02-01", "2019-02-01", None, None, "2022-02-01", "2023-02-01", "2024-02-01",
+    ]
+    assert blocks[-1]["maximum_csv_line"] == date_line
+
+    # Fit the explicitly enumerated block maxima with the independent library.
+    expected = list(peaks.values())
+    for model, distribution in zip(report["periods"][0]["models"], (distr.gum, distr.gev)):
+        before, after = (
+            distribution.ppf(0.98, **distribution.lmom_fit(sample))
+            for sample in (expected, expected[:-1])
+        )
+        assert model["before"] == pytest.approx(before, rel=1e-6, abs=1e-5)
+        assert model["after"] == pytest.approx(after, rel=1e-6, abs=1e-5)
+        assert model["delta"] == pytest.approx(before - after, rel=1e-6, abs=1e-5)
+
+
+@pytest.mark.parametrize(("season", "expected"), [
+    ([], [(2018, 1, 365, 100), (2019, 2, 365, 120), (2020, 2, 366, 140),
+          (2021, 2, 365, 180), (2022, 1, 365, 210)]),
+    (["--season-months", "12-2"], [(2019, 2, 90, 110), (2020, 2, 91, 140),
+                                   (2021, 2, 90, 150), (2022, 2, 90, 210)]),
+])
+def test_default_calendar_and_cross_year_season(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], season: list[str],
+    expected: list[tuple[int, int, int, int]],
+) -> None:
+    source = tmp_path / "flows.csv"
+    source.write_text(
+        "Flow,Day\n100,2018-12-01\n110,2019-01-01\n120,2019-12-01\n"
+        "140,2020-02-29\n130,2020-12-01\n150,2021-02-01\n180,2021-12-01\n210,2022-02-01\n",
+        encoding="utf-8",
+    )
+    assert main([str(source), "--daily", "--date-column", "day", "--column", "flow", *season,
+                 "--min-coverage", "0.002", "--period", "50", "--shape", "0", "--draws", "9",
+                 "--seed", "2"]) == 0
+    output = capsys.readouterr()
+    assert output.err == ""
+    daily = json.loads(output.out)["daily"]
+    assert daily["min_coverage"] == 0.002
+    assert [(block["year"], block["observed_days"], block["expected_days"], block["maximum"])
+            for block in daily["blocks"]] == expected
+
+
+@pytest.mark.parametrize(("content", "diagnostics"), [
+    ("\ndate,flow\n2020-02-01,3\n", ("line 2", "column", "value")),
+    ("date,value\n\n2020-02-01\n", ("line 3", "column", "value")),
+    ("date,value\n2020-02-30,3\n", ("line 2", "column", "date")),
+    ("date,value\n2020-02-01,nan\n", ("line 2", "column", "value")),
+    ('date,value\n2020-02-01,"1,50"\n', ("line 2", "column", "value")),
+    ("date,value\n2020-02-01,1,500\n", ("line 2", "column")),
+    ("date,value\n2020-02-01,2\n2020-02-01,3\n", ("line 3", "column", "date", "duplicate")),
+])
+def test_daily_csv_errors_identify_line_and_column(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: str, diagnostics: tuple[str, ...],
+) -> None:
+    source = tmp_path / "invalid.csv"
+    source.write_text(content, encoding="utf-8")
+    assert main([str(source), "--daily"]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert len(output.err.splitlines()) == 1
+    for fragment in diagnostics:
+        assert fragment in output.err.lower()
+
+
+def test_daily_audit_explains_insufficient_retained_blocks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "short.csv"
+    source.write_text("date,value\n2020-02-01,2\n2023-02-01,5\n", encoding="utf-8")
+    assert main([str(source), "--daily", "--season-months", "2-2", "--min-coverage", "0.01"]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "2 of 4" in output.err
+
+
+def test_daily_text_shows_coverage_when_gev_fit_is_unavailable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "ties.csv"
+    source.write_text(
+        "date,value\n2019-02-01,0\n2020-02-01,0\n2022-02-01,1\n2023-02-01,2\n",
+        encoding="utf-8",
+    )
+    assert main([str(source), "--daily", "--season-months", "2-2", "--min-coverage", "0.03",
+                 "--period", "50", "--shape", "0", "--draws", "19", "--seed", "1", "--text"]) == 0
+    output = capsys.readouterr()
+    assert output.err == ""
+    assert output.out.splitlines()[:3] == [
+        "Daily coverage: 4 of 5 blocks retained (months 2-2, minimum 0.03).",
+        "  Excluded block 2021: 0/28 days present.",
+        "4 block maxima. The record is 2 (line 5 of the file, 2023-02-01, block 2023).",
+    ]
+    assert "GEV references not computed" in output.out

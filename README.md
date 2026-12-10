@@ -45,6 +45,31 @@ Without `--text` the command prints JSON with the fitted parameters of every mod
 
 ![50-year return level for Kamloops with and without the 2021 record, for four fitting methods.](docs/record-leverage.png)
 
+## Daily input
+
+Use `--daily` for one series with one row per date. Dates use `YYYY-MM-DD`. The default columns are `date` and `value`. Use `--date-column` and `--column` to name other columns. Quote numbers with thousands separators.
+
+The default block is a calendar year. `--season-months START-END` selects inclusive months, and a season such as `12-2` is labeled by the year it ends. Missing dates and blank values count against coverage over the whole block, including leap days.
+
+`--min-coverage` accepts a fraction greater than 0 and at most 1, and defaults to 1. At least four blocks must pass. The example contains synthetic daily river discharge in cubic feet per second.
+
+```sh
+record-leverage examples/daily-river-flow.csv --daily --column flow_cfs --season-months 2-2 --min-coverage 0.9 --period 50 --draws 999 --seed 17 --text
+```
+
+```text
+Daily coverage: 6 of 7 blocks retained (months 2-2, minimum 0.9).
+  Excluded block 2021: 18/28 days present.
+6 block maxima. The record is 1780 (line 176 of the file, 2024-02-17, block 2024).
+50-year return level, with the record and without it:
+  Gumbel · L-moments: 2000.29 and 1724.51, change +275.78
+  GEV · L-moments: 2074.16 and 1605.34, change +468.82
+  Share of simulated series of this length with a change at least as large:
+    Gumbel reference 0.2850; GEV references 0.0600 to 0.5190 over shapes -0.45 to 0.45
+```
+
+JSON includes daily coverage counts for each block and the date and CSV line of each retained peak. Ties within a block use the earliest date.
+
 ## Limits
 
 - This is a diagnostic of how sensitive a fit is to one observation. It does not say what caused the record or what future records will be.
