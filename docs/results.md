@@ -6,16 +6,114 @@ Record Leverage measures how much the hottest observed summer changes a fitted h
 
 ## Command-line example
 
+Run the commands from the checkout root. [Install and try the first example](../README.md#use)
+
+### Read the 50-year comparison
+
+The temperature example is Kamloops, British Columbia, whose record of 47.3°C was set in June 2021. The same diagnostic can be used for other block maxima, such as peak river discharge.
+
+The blocks in this example are years, and the levels and raw changes are in °C. The Gumbel rank of 0.0626 compares the scaled change with records removed from simulated Gumbel series. The GEV comparison uses the largest rank across the tested shapes.
+
+The GEV fit to all 70 years puts its upper limit below the 47.3°C record. When either fit excludes an observation used in that fit, treat its comparison and reference rank as descriptive.
+
+![50-year return level for Kamloops with and without the 2021 record, for four fitting methods.](record-leverage.png)
+
+### Compare several return periods
+
 ```sh
 uv run --locked record-leverage validation/kamloops-summer-maxima.csv \
   --period 20 --period 50 --period 100 --seed 26012021 --json
 ```
 
-This command replays the archive's three-period scan. A single `--period` requests pointwise calibration. The CSV accepts one finite block maximum per row in the named column, ordered by time, with unique column names. Provide a valid `complete_summer` flag on every row when that column is present. Malformed quotes or extra fields report the record's starting line. The zero-based `record_index` addresses retained maxima, and `record_csv_line` gives the one-based line in the source file. In CLI JSON, `status: "unavailable"` identifies a failed comparison and `status: "descriptive"` identifies a computed comparison with a fitted limit that excludes an observation used in either fit. Both report a reason. [Python API example](#python-api)
+This command replays the archive's three-period scan. A single `--period` requests pointwise calibration.
+
+### Prepare a CSV of peaks
+
+For your own data, pass the path to a UTF-8 CSV. Use one row per block in time order and at least four finite maxima. At least two distinct values must remain after removing the record.
+
+The default peak column is `maximum_c`. Header matching ignores case and surrounding spaces. Quote numbers with thousands separators, such as `"1,234.5"`. If the CSV has a `complete_summer` column, set it to `TRUE` for rows to include and `FALSE` for rows to skip.
+
+Use `--column` to name a different peak column.
+
+The CSV accepts one finite block maximum per row in the named column, ordered by time, with unique column names. Provide a valid `complete_summer` flag on every row when that column is present. Malformed quotes or extra fields report the record's starting line. The zero-based `record_index` addresses retained maxima, and `record_csv_line` gives the one-based line in the source file. In CLI JSON, `status: "unavailable"` identifies a failed comparison and `status: "descriptive"` identifies a computed comparison with a fitted limit that excludes an observation used in either fit. Both report a reason. [Python API example](#python-api)
+
+### Replay the simulations
+
+Use `--draws` to set the number of simulated series per reference.
 
 Each run draws a fresh reference by default. Use `--json` to see its `reference_seed` and pass that value to `--seed` to replay the same reference with the same analysis settings. Large seeds are written as decimal strings so they survive JavaScript JSON parsing. The JSON labels fresh and replayed references in `reference_sampling`.
 
+### Choose text or JSON
+
+The command prints the summary by default. Use `--json` if a script expects the former default JSON format. `--text` also selects the summary. A returned comparison exits with code 0, including comparisons with fit warnings. Invalid input or no computable comparison returns 2.
+
+### See the default options
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `--period` | return period in blocks; may be repeated | 20, 50 and 100 |
+| `--column` | name of the column holding the maxima | `maximum_c` |
+| `--seed` | fix the random seed of the simulated references | random |
+| `--draws` | simulated series per reference | 9999 |
+| `--json` | print the full report for scripts or closer inspection | off |
+
+### Find peaks in daily readings
+
+Use `--daily` for one series with one row per date. Dates use `YYYY-MM-DD`. The default columns are `date` and `value`. Use `--date-column` and `--column` to name other columns.
+
+The default block is a calendar year. `--season-months START-END` selects inclusive months, and a season such as `12-2` is labeled by the year it ends. Only values in the selected months are read. Leave missing readings blank. Missing dates and blank values count against coverage over the whole block, including leap days.
+
+`--min-coverage` accepts a fraction greater than 0 and at most 1, and defaults to 1. At least four blocks must pass.
+
+The example treats the synthetic values as daily mean discharge in cubic feet per second and takes the highest daily mean in each February. Annual instantaneous peaks are a separate HYDAT series. The six February maxima illustrate the command and its units. [HYDAT technical documentation](https://www.canada.ca/en/environment-climate-change/services/climate-change/canadian-centre-climate-services/display-download/technical-documentation-hydrometric-archive.html)
+
+```sh
+record-leverage examples/daily-river-flow.csv --daily --column flow_cfs --season-months 2-2 --min-coverage 0.9 --period 50 --draws 999 --seed 17
+```
+
+```text
+50-year return levels with and without the record
+  Gumbel · L-moments: 2000.29 and 1724.51, change +275.78
+  GEV · L-moments: 2074.16 and 1605.34, change +468.82
+  Reference ranks: Gumbel 0.2850, largest GEV rank 0.5190 (tested shapes -0.45 to 0.45).
+Record 1780 at examples/daily-river-flow.csv:176, 2024-02-17, block 2024 (6 block maxima).
+Daily coverage: 6 of 7 blocks retained (months 2-2, minimum 0.9).
+  Excluded block 2021: 18/28 days present.
+Ranks count changes at least as large after dividing each series' signed change (with minus without) by its full-fit scale.
+The reference assumes independent blocks, a stationary model and a GEV shape on the prespecified grid.
+See docs/results.md for how to read the ranks.
+```
+
+JSON includes daily coverage counts for each block and the date and CSV line of each retained peak. Ties within a block use the earliest date.
+
+### Write a CSV for several stations
+
+The example uses synthetic annual instantaneous discharge peaks in m³/s at two stations. The water year is named for the year in which it ends.
+
+Run this from the cloned repository root.
+
+```sh
+record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --year-column water_year --date-column peak_date --period 50 --draws 99 --seed 17 --summary-csv summary.csv
+```
+
+```text
+NORTH-FORK, 50-year return level change with the record included. Gumbel +267.13, GEV +433.359.
+WEST-FORK, 50-year return level change with the record included. Gumbel +98.5149, GEV +178.072.
+WEST-FORK is missing year 2017.
+Wrote 4 summary rows to summary.csv.
+```
+
+Use one retained row per station and year. Gaps are listed and the fit uses the observed peaks. A repeated year at the same station is an input error.
+
+The CSV has one row per station, period and model. It includes the sampled years, block count, record location, both return levels, their signed difference, support checks and the reference rank. For GEV the rank is the largest across the tested shapes.
+
+Without `--station-column` the file name identifies the series. Map `--year-column` for the annual sample span and `--date-column` for ISO peak dates. The record's source row is always included. Use `--details` for the full JSON report.
+
+### Match a measurement grid
+
 For observations recorded on a known measurement grid, pass `--rounding-quantum`, `--reference-location` and `--reference-scale` together. Pass `--rounding-origin` when the grid is offset from zero. The reference applies the same nearest-bin rule, with half-step ties to even. For the Gumbel rank in this mode, integer cross-products preserve ties between equivalent bin scores. The location and scale must be known or fixed by the null for the exchangeability argument. Data-fitted nuisance values give a descriptive sensitivity calculation. [Exact Gumbel comparison](../paper/note.md) · [Rounding experiments](../validation/CALIBRATION_SCOPE.md)
+
+The measurement-grid command in the README uses a grid of 0.1°C and zero offset. Its reference location of 40°C and scale of 2°C are illustrative.
 
 Open `docs/index.html` from a checkout to explore the case offline.
 
