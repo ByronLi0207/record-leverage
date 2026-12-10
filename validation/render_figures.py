@@ -12,7 +12,7 @@ from matplotlib.ticker import PercentFormatter
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
-CREDIT = "ByronLi0207/record-leverage"
+CREDIT = None
 
 
 def load_result(name: str) -> dict:
