@@ -1,12 +1,10 @@
 # Record Leverage: results and reference
 
-The Kamloops case, the simulation checks, the Python interface and related work.
-
-Record Leverage measures how much the hottest observed summer changes a fitted heat return level. In 6,000 simulated Gumbel series, the **50-year** diagnostic at a nominal 5% level gave **4.87%** false alerts with a fixed reference that reselected the hottest summer. The deliberately mismatched fixed reference deleted an arbitrary summer and gave **99.55%**. [Interactive case](index.html) · [Simulation study](../validation/PERFORMANCE.md)
+Record Leverage measures how much a record peak changes a fitted return level. Start with the command-line examples to analyze a CSV of peaks or find peaks in daily readings.
 
 ## Command-line example
 
-Run the commands from the checkout root. [Install and try the first example](../README.md#use)
+Run these commands from the repository root with the installation environment active. [Installation](../README.md#install) · [Quick start](../README.md#use)
 
 ### Read the 50-year comparison
 
@@ -16,16 +14,14 @@ The blocks in this example are years, and the levels and raw changes are in °C.
 
 The GEV fit to all 70 years puts its upper limit below the 47.3°C record. When either fit excludes an observation used in that fit, treat its comparison and reference rank as descriptive.
 
-![50-year return level for Kamloops with and without the 2021 record, for four fitting methods.](record-leverage.png)
-
 ### Compare several return periods
 
 ```sh
-uv run --locked record-leverage validation/kamloops-summer-maxima.csv \
+record-leverage validation/kamloops-summer-maxima.csv \
   --period 20 --period 50 --period 100 --seed 26012021 --json
 ```
 
-This command replays the archive's three-period scan. A single `--period` requests pointwise calibration.
+This command replays the archived three-period scan. In each period's `calibration` object, `gev_bonferroni_p` gives the GEV rank adjusted across the requested periods. A single `--period` requests pointwise calibration.
 
 ### Prepare a CSV of peaks
 
@@ -90,8 +86,6 @@ JSON includes daily coverage counts for each block and the date and CSV line of 
 
 The example uses synthetic annual instantaneous discharge peaks in m³/s at two stations. The water year is named for the year in which it ends.
 
-Run this from the cloned repository root.
-
 ```sh
 record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --year-column water_year --date-column peak_date --period 50 --draws 99 --seed 17 --summary-csv summary.csv
 ```
@@ -107,15 +101,20 @@ Use one retained row per station and year. Gaps are listed and the fit uses the 
 
 The CSV has one row per station, period and model. It includes the sampled years, block count, record location, both return levels, their signed difference, support checks and the reference rank. For GEV the rank is the largest across the tested shapes.
 
-Without `--station-column` the file name identifies the series. Map `--year-column` for the annual sample span and `--date-column` for ISO peak dates. The record's source row is always included. Use `--details` for the full JSON report.
+Without `--station-column` the file name identifies the series. Map `--year-column` for the annual sample span. For annual peak dates, use `--date-column` with at least one of `--year-column`, `--station-column` or `--summary-csv`. Dates use `YYYY-MM-DD`. When the date and block end year are both mapped, the date must fall in the end year or the preceding calendar year. The record's source row is always included. Use `--details` for the full JSON report.
 
 ### Match a measurement grid
 
-For observations recorded on a known measurement grid, pass `--rounding-quantum`, `--reference-location` and `--reference-scale` together. Pass `--rounding-origin` when the grid is offset from zero. The reference applies the same nearest-bin rule, with half-step ties to even. For the Gumbel rank in this mode, integer cross-products preserve ties between equivalent bin scores. The location and scale must be known or fixed by the null for the exchangeability argument. Data-fitted nuisance values give a descriptive sensitivity calculation. [Exact Gumbel comparison](../paper/note.md) · [Rounding experiments](../validation/CALIBRATION_SCOPE.md)
+For observations recorded on a known measurement grid, pass `--rounding-quantum`, `--reference-location` and `--reference-scale` together. The location and scale must be known or fixed by the null for the exchangeability argument. Data-fitted nuisance values give a descriptive sensitivity calculation. Set `--rounding-origin` if the grid starts at an offset from zero.
 
-The measurement-grid command in the README uses a grid of 0.1°C and zero offset. Its reference location of 40°C and scale of 2°C are illustrative.
+This example uses a grid of 0.1°C and zero offset. The reference location of 40°C and scale of 2°C are illustrative.
 
-Open `docs/index.html` from a checkout to explore the case offline.
+```sh
+record-leverage validation/kamloops-summer-maxima.csv --period 50 --draws 999 --seed 17 \
+  --rounding-quantum 0.1 --rounding-origin 0 --reference-location 40 --reference-scale 2
+```
+
+The reference applies the same nearest-bin rule, with half-step ties to even. For the Gumbel rank in this mode, integer cross-products preserve ties between equivalent bin scores. [Exact Gumbel comparison](../paper/note.md) · [Rounding experiments](../validation/CALIBRATION_SCOPE.md)
 
 ## Return-level diagnostic
 
@@ -129,7 +128,7 @@ The maximum rank over a prespecified shape grid controls the test over that fini
 
 ### Kamloops case
 
-The case uses **70 complete summers** and includes the **47.3°C** record in the full fits. All values use the 2021 reference date. Changes use unrounded estimates. The nominal 95% bootstrap intervals for fitted levels and the paired ranges for shifts in new series use 6,399 draws for Gumbel and 1,599 for each likelihood row. [Case JSON](../validation/case.json) · [Source and complete-summer rules](../data/README.md)
+The case uses **70 complete summers** and includes the **47.3°C** record in the full fits. All values use the 2021 reference date. Changes use unrounded estimates. The nominal 95% bootstrap intervals for fitted levels and the paired ranges for shifts in new series use 6,399 draws for Gumbel and 1,599 for each likelihood row. Open `docs/index.html` from a checkout to explore the four fits offline. [Case figure](index.html#comparison) · [Case JSON](../validation/case.json) · [Source and complete-summer rules](../data/README.md)
 
 | 50-year level, °C | All summers | Record withheld | Change | Full-fit interval | Simulated shift range |
 | --- | ---: | ---: | ---: | --- | --- |
@@ -146,6 +145,7 @@ Across the preset shape points the GEV L-moment reference ranks for the 50-year 
 
 ### Numerical and simulation checks
 
+- In 6,000 simulated Gumbel series, the **50-year** diagnostic at a nominal 5% level gave **4.87%** false alerts with a fixed reference that reselected the hottest summer. The deliberately mismatched fixed reference deleted an arbitrary summer and gave **99.55%**. [Simulation study](../validation/PERFORMANCE.md)
 - The package fits agree with the independent `lmoments3` implementation across **28** parameters, endpoints and return levels in the public case. The largest absolute difference is **1.68 × 10⁻⁶**. Core tests also check the fitted-Gumbel identity, the known-scale Gumbel identity, positivity of supported fits and likelihood calculations against an independent numerical implementation. [Independent comparison table](../validation/independent-lmom.csv) · [Core tests](../tests/test_core.py)
 - Known-shape stationary GEV false-alert rates were **4.40%–5.27%** across shapes and periods. The additive four-scale shock produced **0/6,000** shift alerts with the default grid. With the known shape, the shift alerted in 5,263 trials (87.72%), with a fitted-support conflict in **1,572** of those alerts. The shock crossed the generating endpoint in 5,089 trials. For an endpoint-preserving three-quarter contraction with a common 5% training budget, the shift and maximum alerted at **8.09%** and **8.37%**, with evaluation null rates of **5.06%** and **4.89%**. [Default and known-shape results](../validation/PERFORMANCE.md) · [Endpoint experiments](../validation/STRESS_SCOPE.md)
 - The former fixed bank gave **5.511%** false alerts for Gumbel and **5.430%** for GEV at the positive grid edge, at a nominal 5%. The follow-up compares redrawn banks and rounded samples. After targeting comparable worst-case false-alert rates across the tested shapes, the shift, maximum and gap each gave **0/24,000** alerts at both tested shock sizes, including with a recalibrated support gate. [Follow-up simulation results](../validation/REVIEW_STUDY.md)

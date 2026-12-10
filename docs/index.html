@@ -100,8 +100,9 @@
 
     <h2 id="reproduce">Reproduce</h2>
     <p>Follow the <a href="https://github.com/ByronLi0207/record-leverage/blob/main/README.md#use">README quick start</a> to run the Kamloops example. The page also shows two maximum-likelihood GEV fits, one stationary and one with a location trend.</p>
-    <p>To repeat the archived three-period scan, run these commands from the repository root.</p>
+    <p>With <code>uv</code> installed, run these commands from the repository root to repeat the archived three-period scan.</p>
     <pre><code id="archive-cli"></code></pre>
+    <p>In the JSON output, each entry in <code>periods</code> reports the p-value adjusted across all three periods as <code>calibration.gev_bonferroni_p</code>.</p>
     <p>The case data are in <code>validation/case.json</code>, and the simulation results are in <code>validation/study_summary.json</code>. The method derivation and assumptions are in <code>paper/note.md</code>.</p>
 
     <h2 id="references">References</h2>

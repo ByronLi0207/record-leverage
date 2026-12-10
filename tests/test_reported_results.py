@@ -1,6 +1,7 @@
 """Check printed comparisons and numerical agreement with the archived case."""
 
 import json
+import shlex
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,24 @@ import pytest
 from record_leverage.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_readme_station_json_includes_record_year_date_and_gaps(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    (command,) = (
+        shlex.split(line.split("`")[1])
+        for line in readme.splitlines()
+        if line.startswith("| Read the full station reports as JSON |")
+    )
+    assert command[0] == "record-leverage"
+    monkeypatch.chdir(ROOT)
+    assert main(command[1:]) == 0
+
+    stations = json.loads(capsys.readouterr().out)["stations"]
+    west = next(station for station in stations if station["station"] == "WEST-FORK")
+    assert (west["record_year"], west["record_date"], west["missing_years"]) == (2021, "2020-11-16", [2017])
 
 
 @pytest.mark.parametrize(("scale", "gumbel_levels"), [

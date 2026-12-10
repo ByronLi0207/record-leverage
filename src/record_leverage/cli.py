@@ -52,10 +52,11 @@ def _summary(report: dict, csv: Path) -> str:
             before, after, delta = model["before"], model["after"], model["delta"]
             magnitude = max(abs(before), abs(after), abs(delta))
             number_format = ".2e" if 0 < magnitude < 0.005 or magnitude >= 1e12 else ".2f"
+            delta_format = ".3g" if number_format == ".2f" and 0 < abs(delta) < 0.005 else number_format
             descriptive = model["status"] == "descriptive"
             note = " (descriptive only)" if descriptive else ""
             lines.append(f"  {model['label']}: {before:{number_format}} and {after:{number_format}}, "
-                         f"change {delta:+{number_format}}{note}")
+                         f"change {delta:+{delta_format}}{note}")
             if descriptive:
                 lines.extend(f"    {warning}" for warning in model["reason"].splitlines())
 
@@ -130,7 +131,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="write one row per station, return period and model")
     parser.add_argument("--station-column", help="group annual peaks by the station in this column")
     parser.add_argument("--year-column", help="read annual block years from this column and check for gaps")
-    parser.add_argument("--date-column", help="date column with --daily (default: date) or an annual summary")
+    parser.add_argument("--date-column", help="date column with --daily (default: date) or with "
+                        "--year-column, --station-column or --summary-csv for annual peaks")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", "--details", dest="output", action="store_const", const="json",
                         help="print the full report as JSON")
@@ -178,10 +180,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                                  f"--min-coverage {min_coverage:g}; the audit requires at least four")
             groups = {args.csv.name: [peak for _, peak in retained]}
         else:
-            if args.season_months is not None or args.min_coverage is not None or (
-                args.date_column is not None and not handoff
-            ):
-                raise ValueError("--date-column, --season-months and --min-coverage require --daily")
+            if args.season_months is not None or args.min_coverage is not None:
+                raise ValueError("--season-months and --min-coverage require --daily")
+            if args.date_column is not None and not handoff:
+                raise ValueError(f"{args.csv}: use --date-column {args.date_column!r} with --daily for daily readings. "
+                                 "For annual peaks, add --year-column, --station-column or --summary-csv.")
             value_column = args.column if args.column is not None else "maximum_c"
             if handoff:
                 groups = read_annual_groups(args.csv, value_column, station_column=args.station_column,

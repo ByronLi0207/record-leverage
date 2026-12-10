@@ -24,7 +24,7 @@ def test_grouped_summary_csv_retains_source_metadata(tmp_path: Path, capsys) -> 
             "\r\n STATION  , Water_Year , PEAK_M3S ,Peak_Date,Note,complete_summer\r\n\r\n"
             " 001 ,2019,100,2019-05-01,checked,TRUE\r\n"
             "002,2021,830,2021-04-25,checked,TRUE\r\n"
-            '001,2024,"1,600",2024-05-11,"checked\r\nby field crew",TRUE\r\n'
+            '001,2024,"1,600",2023-08-11,"checked\r\nby field crew",TRUE\r\n'
             "002,2019,590,2019-05-12,checked,TRUE\r\n"
             '001,2018,"1,100",2018-05-04,checked,TRUE\r\n'
             "002,2020,710,2020-03-31,checked,TRUE\r\n"
@@ -68,7 +68,7 @@ def test_grouped_summary_csv_retains_source_metadata(tmp_path: Path, capsys) -> 
     assert gumbel["missing_years"] == "2021-2022"
     assert float(gumbel["record_value"]) == 1600
     assert (gumbel["record_date"], gumbel["record_year"], gumbel["record_csv_line"]) == (
-        "2024-05-11", "2024", "6",
+        "2023-08-11", "2024", "6",
     )
     assert (gumbel["support_with_record"], gumbel["support_without_record"], gumbel["fit_status"]) == (
         "true", "true", "ok",
@@ -119,6 +119,29 @@ def test_bad_input_identifies_source_and_keeps_existing_handoff(
     assert diagnostic in error
     if "first on line 2" in diagnostic:
         assert "duplicate year 2020" in error and "one annual peak" in error
+    assert target.read_text(encoding="utf-8") == "previous result\n"
+
+
+@pytest.mark.parametrize("peak_date", ["2019-06-01", "2026-01-01"])
+def test_summary_rejects_peak_date_outside_block_years(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], peak_date: str,
+) -> None:
+    source = tmp_path / "bad-date.csv"
+    source.write_text(
+        "water_year,peak_date,discharge\n"
+        "2022,2022-06-12,619\n2023,2023-06-12,440\n2024,2024-06-12,761\n"
+        f"2025,{peak_date},1520\n",
+        encoding="utf-8",
+    )
+    target = tmp_path / "handoff.csv"
+    target.write_text("previous result\n", encoding="utf-8")
+
+    assert main([str(source), "--year-column", "water_year", "--date-column", "peak_date",
+                 "--column", "discharge", "--summary-csv", str(target), *SIMULATION]) == 2
+    error = capsys.readouterr().err
+    assert f"{source}: CSV line 5, column 'peak_date'" in error
+    assert peak_date in error and "'water_year'" in error and "2025" in error
+    assert "Check the peak date and the block-ending year" in error
     assert target.read_text(encoding="utf-8") == "previous result\n"
 
 

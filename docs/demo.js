@@ -172,7 +172,7 @@
     "uv run --locked record-leverage \\",
     "  validation/kamloops-summer-maxima.csv \\",
     "  " + flags + " \\",
-    `  --seed ${results.reference_seed}`,
+    `  --seed ${results.reference_seed} --json`,
   ].join("\n");
   byId("data-notes").textContent = `CanHomT station ${results.climate_id}, ${results.station}. Each value is the largest homogenized daily maximum from a complete June–August block. Incomplete blocks were excluded for ${results.excluded_years.join(", ")}. For tied maxima, the earliest eligible date or year is used.`;
   renderStudy();

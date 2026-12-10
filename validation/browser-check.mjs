@@ -97,6 +97,12 @@ try {
   await waitFor(() => evaluate((url) => location.href === url && document.readyState === "complete", pageUrl),
                 "Timed out loading the case page.");
   assert.equal(await evaluate(() => document.querySelector("#return-period").value), "50");
+  const archive = await evaluate(() => {
+    const command = document.querySelector("#archive-cli");
+    return { command: command.textContent, guide: command.closest("pre").nextElementSibling.textContent };
+  });
+  assert.match(archive.command, /\s--json(?:\s|$)/, "The archived scan command must return JSON.");
+  assert.match(archive.guide, /\bgev_bonferroni_p\b/, "The archived scan must identify the adjusted p-value field.");
 
   for (const width of [1200, 390]) {
     await command("Emulation.setDeviceMetricsOverride", {

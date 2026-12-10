@@ -68,6 +68,28 @@ def test_cli_writes_portable_json(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert "does not contain" in capsys.readouterr().err
 
 
+def test_cli_text_shows_small_nonzero_change(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    sample = tmp_path / "annual-small.csv"
+    sample.write_text("peak_m\n1.010\n1.021\n1.015\n1.019\n1.022\n1.020\n1.023\n", encoding="utf-8")
+
+    assert main([str(sample), "--column", "peak_m", "--period", "50", "--draws", "99", "--seed", "17"]) == 0
+    gumbel = next(line for line in capsys.readouterr().out.splitlines() if "Gumbel · L-moments:" in line)
+    assert "1.03 and 1.03" in gumbel
+    assert float(gumbel.split("change ")[1]) == pytest.approx(0.00066957, rel=0.001)
+
+
+def test_cli_date_column_error_explains_annual_options(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    sample = tmp_path / "cedar.csv"
+    sample.write_text("peak_date,discharge\n2024-11-23,1520\n", encoding="utf-8")
+
+    assert main([str(sample), "--column", "discharge", "--date-column", "peak_date",
+                 "--period", "50", "--seed", "26012021"]) == 2
+    error = capsys.readouterr().err
+    assert str(sample) in error and "peak_date" in error
+    assert "--daily for daily readings" in error
+    assert "For annual peaks, add --year-column, --station-column or --summary-csv." in error
+
+
 @pytest.mark.parametrize("values", [[0, 0, 1, 2], [0, 1, 1, 2]])
 def test_cli_keeps_gumbel_when_record_withheld_gev_fails(
     values: list[int], tmp_path: Path, capsys: pytest.CaptureFixture[str]

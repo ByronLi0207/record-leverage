@@ -45,19 +45,16 @@ The GEV fit puts its upper limit below the record, so its change and rank are de
 | Task | Command | Guide |
 | --- | --- | --- |
 | Compare several return periods in JSON | `record-leverage validation/kamloops-summer-maxima.csv --period 20 --period 50 --period 100 --seed 26012021 --json` | [Several periods](docs/results.md#compare-several-return-periods) |
-| Name the peak column | `record-leverage validation/kamloops-summer-maxima.csv --column maximum_c --period 50 --seed 26012021` | [Peak column](docs/results.md#prepare-a-csv-of-peaks) |
 | Set the draw count and seed | `record-leverage validation/kamloops-summer-maxima.csv --period 50 --draws 999 --seed 17` | [Simulations](docs/results.md#replay-the-simulations) |
-| Ask for the short text report | `record-leverage validation/kamloops-summer-maxima.csv --period 50 --seed 26012021 --text` | [Text and JSON](docs/results.md#choose-text-or-json) |
 | Find seasonal peaks in daily readings | `record-leverage examples/daily-river-flow.csv --daily --column flow_cfs --date-column date --season-months 2-2 --min-coverage 0.9 --period 50 --draws 999 --seed 17` | [Daily readings](docs/results.md#find-peaks-in-daily-readings) |
 | Write one CSV for several stations | `record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --year-column water_year --date-column peak_date --period 50 --draws 99 --seed 17 --summary-csv summary.csv` | [Station summaries](docs/results.md#write-a-csv-for-several-stations) |
-| Read the full station reports as JSON | `record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --period 50 --draws 99 --seed 17 --details` | [Station JSON](docs/results.md#write-a-csv-for-several-stations) |
-| Match a measurement grid | `record-leverage validation/kamloops-summer-maxima.csv --period 50 --draws 999 --seed 17 --rounding-quantum 0.1 --rounding-origin 0 --reference-location 40 --reference-scale 2` | [Measurement grid](docs/results.md#match-a-measurement-grid) |
+| Read the full station reports as JSON | `record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --year-column water_year --date-column peak_date --period 50 --draws 99 --seed 17 --details` | [Station JSON](docs/results.md#write-a-csv-for-several-stations) |
 
 ## Input
 
 - Use a UTF-8 CSV with one row per block in time order.
 - Include at least four finite maxima. Two distinct values must remain after removing the record.
-- The default peak column is `maximum_c`. Header matching ignores case and surrounding spaces.
+- The default peak column is `maximum_c`. For a column named `peak_m3s`, use `--column peak_m3s`. Header matching ignores case and surrounding spaces.
 - Quote numbers with thousands separators, such as `"1,234.5"`.
 - If there is a `complete_summer` column, use `TRUE` to include a row and `FALSE` to skip it.
 
@@ -73,7 +70,7 @@ The GEV fit puts its upper limit below the record, so its change and rank are de
 
 - [docs/results.md](docs/results.md): the Kamloops case in full, the simulation checks and the Python interface.
 - [paper/note.md](paper/note.md): the method.
-- [docs/index.html](docs/index.html): the case as a page, which runs from a local copy.
+- The Kamloops case includes the two GEV likelihood fits in the opening figure and runs from a local copy. [Interactive case](docs/index.html#comparison)
 
 ## Tests
 

@@ -241,11 +241,16 @@ def read_annual_groups(
                 if date_column is not None:
                     stamp = _csv_cell(row, indices[date_column])
                     try:
-                        if date.fromisoformat(stamp).isoformat() != stamp:
+                        peak_date = date.fromisoformat(stamp)
+                        if peak_date.isoformat() != stamp:
                             raise ValueError
                     except ValueError as error:
                         raise ValueError(f"CSV line {peak.line}, column {date_column!r}: "
                                          "enter a valid date in YYYY-MM-DD format.") from error
+                    if year is not None and peak_date.year not in (year, year - 1):
+                        raise ValueError(f"CSV line {peak.line}, column {date_column!r}: {stamp} must fall in "
+                                         f"the block-ending year {year} (column {year_column!r}) or the preceding "
+                                         "calendar year. Check the peak date and the block-ending year.")
                 groups.setdefault(station, []).append(AnnualPeak(peak.value, peak.line, year, stamp))
             if not groups:
                 raise ValueError(f"CSV line {header_line}, column {column!r}: no retained peaks. "
