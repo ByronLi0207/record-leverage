@@ -103,3 +103,27 @@ def test_reported_coverage_matches_generated_counts() -> None:
                 f"{counts['target_above_interval']} | {counts['median_width_c']:.2f} |"
             )
             assert row in report
+
+
+@pytest.mark.parametrize(
+    ("filename", "start", "end"),
+    [
+        ("results.md", "### Kamloops case", "### Numerical and simulation checks"),
+        ("index.html", '<figcaption id="return-caption">', "</figcaption>"),
+    ],
+    ids=["results-guide", "figure-caption"],
+)
+def test_case_discloses_likelihood_coverage_and_miss_direction(filename: str, start: str, end: str) -> None:
+    root = Path(__file__).resolve().parents[1]
+    archive = json.loads((root / "validation/mle_interval_study.json").read_text(encoding="utf-8"))
+    percentile = [scenario["level_intervals"]["percentile"] for scenario in archive["scenarios"]]
+    rates = [row["covered"] / row["evaluated"] for row in percentile]
+    above = sum(row["target_above_interval"] for row in percentile)
+    misses = sum(row["evaluated"] - row["covered"] for row in percentile)
+    coverage = f"{100 * min(rates):.0f}–{max(rates):.0%}"
+
+    page = (root / "docs" / filename).read_text(encoding="utf-8")
+    note = page.split(start, 1)[1].split(end, 1)[0]
+    period = archive["return_period"]
+    assert f"GEV likelihood percentile intervals covered the true {period}-year level in {coverage}" in note
+    assert f"above the upper bound in {above} of {misses} misses" in note

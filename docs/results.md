@@ -363,6 +363,8 @@ The case uses **70 complete summers** and includes the **47.3°C** record in the
 | GEV, stationary likelihood | 43.084 | 40.562 | +2.522 | 41.3–44.6 | 0.2–1.4 |
 | GEV, linear location trend | 43.683 | 41.074 | +2.609 | 41.8–45.3 | 0.2–1.4 |
 
+In simulations, GEV likelihood percentile intervals covered the true 50-year level in 86–90% of series across three designs. The true level was above the upper bound in 58 of 59 misses. The study used the stationary and trend case fits and a short-tail trend variant, with 160 series per design and 119 bootstrap draws per fit. [Likelihood interval study](../validation/MLE_INTERVAL_STUDY.md)
+
 **The GEV L-moment fit puts its upper endpoint at 44.22°C, below the observed record.** Its change still describes the behavior of that estimator. The likelihood rows require all fitted points to lie in support. Allowing a location step at the 2013 switch in the contributing station changes the 50-year trend-fit shift from **+2.609°C to +3.024°C**. Across five seeds, the Gumbel level interval's upper bound varied by 0.251°C with 1,599 draws and 0.066°C with 6,399 draws. [Case fits, station step and bootstrap checks](../validation/case.json)
 
 The step model uses eight complete post-switch summers, seven after deletion. Treating the observed peaks from three incomplete summers as if they were the true maxima gives a **+2.839°C** shift. Those peaks are lower bounds on the missing seasonal maxima. [Station-source sensitivity](../validation/STRESS_SCOPE.md)
