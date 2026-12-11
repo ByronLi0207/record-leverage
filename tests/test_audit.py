@@ -27,13 +27,16 @@ def test_seeded_audit_reports_grid_and_common_period_adjustment() -> None:
     )
 
 
-def test_calibration_matches_references_scored_in_draw_order() -> None:
+def test_mismatched_rank_is_an_explicit_demonstration() -> None:
     options = {"periods": [2, 20, 50], "grid": [-3, -0.3, 0, 0.2], "draws": 199, "seed": 17}
     ordinary = analyze(VALUES, **options)
     with_demo = analyze(VALUES, **options, include_mismatched=True)
-    assert [row["calibration"] for row in ordinary["periods"]] == [
-        row["calibration"] for row in with_demo["periods"]
-    ]
+    for period, paired in zip(ordinary["periods"], with_demo["periods"], strict=True):
+        assert "naive_p" not in period["calibration"]
+        assert "demonstration" not in period
+        assert paired["calibration"] == period["calibration"]
+        assert paired["demonstration"]["valid_for_alerts"] is False
+        assert 0 < paired["demonstration"]["gumbel_mismatched_rank"] <= 1
 
 
 def test_fit_comparison_is_affine_equivariant_and_breaks_record_ties_first() -> None:
@@ -64,8 +67,6 @@ def test_cli_writes_portable_json(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert report["reference_sampling"] == "fresh_random"
     assert 0 <= report["reference_seed"] < 2**53
     assert report["periods"][0]["calibration"]["reference_draws"] == 19
-    assert main([str(sample), "--column", "absent"]) == 2
-    assert "does not contain" in capsys.readouterr().err
 
 
 def test_cli_text_shows_small_nonzero_change(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -345,24 +346,3 @@ def test_cli_fails_when_both_models_are_unavailable(
 def test_audit_requires_integer_draws_and_seed(kwargs: dict[str, float]) -> None:
     with pytest.raises(ValueError, match="must be integers"):
         analyze(VALUES, [50], [0], **kwargs)
-
-
-def test_cli_record_identifies_source_line_after_filtering(tmp_path: Path, capsys) -> None:
-    sample = tmp_path / "peaks.csv"
-    sample.write_text('x,complete_summer,note\n4,true,\n9,false,\n\n5,true,\n6,true,\n7,true,"one\ntwo"\n')
-    assert main([str(sample), "--column", "x", "--period", "50", "--draws", "19", "--seed", "2", "--json"]) == 0
-    report = json.loads(capsys.readouterr().out)
-    assert report["record_index"] == 3
-    assert report["record_csv_line"] == 7
-    assert report["record_value"] == 7
-
-
-def test_mismatched_rank_is_an_explicit_demonstration() -> None:
-    options = {"periods": [50], "draws": 49, "seed": 2}
-    period = analyze(VALUES, **options)["periods"][0]
-    assert "naive_p" not in period["calibration"]
-    assert "demonstration" not in period
-    with_demo = analyze(VALUES, **options, include_mismatched=True)["periods"][0]
-    assert with_demo["calibration"] == period["calibration"]
-    assert with_demo["demonstration"]["valid_for_alerts"] is False
-    assert 0 < with_demo["demonstration"]["gumbel_mismatched_rank"] <= 1

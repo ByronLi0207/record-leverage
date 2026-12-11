@@ -11,15 +11,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
 
-# Colours sampled from the reference charts (see ../shots).
 COLORS = {
     "ink": "#2a2a2a",       # headline and labels
     "dek": "#565656",       # description line
     "muted": "#818181",     # notes, source, axis text
     "grid": "#d9d9d9",
     "main": "#006699",      # the one data colour
-    "second": "#949d48",    # a second category, only if the data has one
-    "contrast": "#c0504d",  # a value to single out (use sparingly)
     "neutral": "#b3b3b3",   # context series
 }
 
@@ -113,11 +110,3 @@ def finish(fig, note, source, credit, path, **save_options):
         fig.text(L["left"], 0.052, credit, fontsize=8.8 * u, fontweight="bold", color=COLORS["ink"], family=SANS, va="top")
     fig.savefig(path, dpi=fig.dpi, facecolor="white", **save_options)
     plt.close(fig)
-
-
-def label_bars(ax, bars, fmt="{:.1f}", u=1.0, pad=0.6):
-    """Write each value at the end of its horizontal bar (no legend, no value axis needed)."""
-    for b in bars:
-        w = b.get_width()
-        ax.text(w + pad, b.get_y() + b.get_height() / 2, fmt.format(w), va="center", ha="left",
-                fontsize=10.5 * u, color=COLORS["ink"], family=SANS)

@@ -1,9 +1,5 @@
-/* Plain article page for a statistics project demo.
-   Measurements follow the reference pages in ../shots (pkgdown sites, Distill, R Psychologist):
-   white page, one text column of about 720px, body 17px/1.6, headings no larger than 34px. */
 :root {
   --ink: #1f2328; --muted: #59636e; --rule: #d8dee4; --link: #0b5cad;
-  --data: #006699; --data2: #949d48; --flag: #c0504d; --context: #b3b3b3; --grid: #e5e5e5;
 }
 * { box-sizing: border-box; }
 html { background: #fff; }
@@ -30,19 +26,12 @@ figure.wide { width: min(920px, calc(100vw - 40px)); margin-left: calc((100% - m
 figcaption { color: var(--muted); font-size: 14px; line-height: 1.5; margin-top: 8px; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; font-size: 15px; margin: 0 0 10px; }
 .controls label { display: flex; gap: 8px; align-items: center; }
-.controls output { font-variant-numeric: tabular-nums; min-width: 3.5em; }
-input[type=range] { width: 220px; accent-color: #4d4d4d; }
-select, input[type=number] { font: inherit; padding: 2px 6px; }
+select { font: inherit; padding: 2px 6px; }
 table { border-collapse: collapse; font-size: 15px; margin: 0 0 16px; font-variant-numeric: tabular-nums; }
 table caption { caption-side: top; text-align: left; color: var(--muted); font-size: 14px; padding-bottom: 6px; }
 th, td { padding: 5px 14px 5px 0; text-align: right; }
 th:first-child, td:first-child { text-align: left; }
 thead th { border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--ink); font-weight: 600; }
 tbody tr:last-child td { border-bottom: 1.5px solid var(--ink); }
-.readout { font-size: 15px; color: var(--ink); margin: 8px 0 0; }
 footer { border-top: 1px solid var(--rule); color: var(--muted); font-size: 14px; margin-top: 48px; padding-top: 14px; }
-/* chart text */
-svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12.5px; fill: #333; }
-svg .axis line, svg .axis path { stroke: #333; stroke-width: 1; fill: none; }
-svg .grid line { stroke: var(--grid); stroke-width: 1; }
 @media (max-width: 600px) { body { font-size: 16px; } h1 { font-size: 28px; } }

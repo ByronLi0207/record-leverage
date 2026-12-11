@@ -17,21 +17,14 @@ def load_builder():
     return builder
 
 
-def test_interval_withheld_when_fit_excludes_observations() -> None:
-    builder = load_builder()
-    result = builder.bootstrap_levels(Fit(0.0, 1.0, -0.2), (50,), "gev-lmom",
-                                      np.full((9, 7), 0.5), None, support_ok=False)
-    assert result == (None, 0, 0)
-
-
 def test_gumbel_bootstrap_is_seeded_and_returns_ordered_bounds() -> None:
     builder = load_builder()
     u = np.random.default_rng(8).random((29, 15))
     fit = Fit(0.0, 1.0, 0.0)
-    result = builder.bootstrap_levels(fit, (20, 50), "gumbel-lmom", u, None, support_ok=True)
-    assert result == builder.bootstrap_levels(fit, (20, 50), "gumbel-lmom", u, None, support_ok=True)
-    intervals, valid, total = result
-    assert valid == total == 29
+    result = builder.bootstrap_case_intervals(fit, (20, 50), "gumbel-lmom", u, None, support_ok=True)
+    assert result == builder.bootstrap_case_intervals(fit, (20, 50), "gumbel-lmom", u, None, support_ok=True)
+    intervals = result["interval"]
+    assert result["bootstrap_valid"] == result["bootstrap_total"] == 29
     assert all(lower < upper for lower, upper in intervals)
     assert intervals[1][1] > intervals[0][1]
 
@@ -60,12 +53,14 @@ def test_paired_interval_refits_delete_each_replicates_maximum(model_id: str) ->
     assert summary["paired_bootstrap_valid"] == summary["paired_bootstrap_total"] == len(uniforms)
 
 
-def test_paired_interval_is_withheld_for_invalid_generating_support() -> None:
+def test_intervals_are_withheld_for_invalid_generating_support() -> None:
     builder = load_builder()
     summary = builder.bootstrap_case_intervals(Fit(0.0, 1.0, -0.2), (50,), "gev-lmom",
                                                np.full((9, 7), 0.5), None, support_ok=False)
-    assert summary["paired_shift_interval"] is None
-    assert summary["paired_bootstrap_valid"] == summary["paired_bootstrap_total"] == 0
+    assert summary == {
+        "interval": None, "bootstrap_valid": 0, "bootstrap_total": 0,
+        "paired_shift_interval": None, "paired_bootstrap_valid": 0, "paired_bootstrap_total": 0,
+    }
 
 
 def test_independent_lmom_audits_all_fit_parameters_and_periods() -> None:

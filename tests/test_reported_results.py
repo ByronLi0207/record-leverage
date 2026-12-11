@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from record_leverage.cli import main
+from validation.study import read_published_summary
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -108,7 +109,7 @@ def test_cli_replays_archived_comparisons_and_reference_ranks(capsys) -> None:
 
 
 def test_reported_power_and_support_counts_match_the_endpoint_replay() -> None:
-    study = json.loads((ROOT / "validation/study_summary.json").read_text(encoding="utf-8"))
+    study = read_published_summary()
     four = next(row for row in study["power_gev_50"] if row["shock"] == 4)
     stress = json.loads((ROOT / "validation/stress_scope.json").read_text(encoding="utf-8"))
     replay = stress["shock_scope"]["original_reference_replay"]["additive_four_scale"]

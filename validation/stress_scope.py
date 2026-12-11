@@ -19,6 +19,7 @@ from validation.build_case import (
 from validation.review_study import (
     PERIOD,
     above_cutoff,
+    original_grid_trials,
     paired_difference,
     rank_cutoff,
     score_and_support,
@@ -27,11 +28,9 @@ from validation.review_study import (
 from validation.study import (
     ALPHA,
     BLOCKS,
-    EVALUATION_RUNS,
     REFERENCE_RUNS,
     SEED,
     SHAPE_GRID,
-    SHAPE_MIDPOINTS,
     STRESS_SHAPE,
     FloatArray,
     Row,
@@ -51,23 +50,6 @@ def close_endpoint_gap(values: FloatArray, endpoint: float, fraction: float) -> 
     """Close a fixed proportion of the remaining distance to an open endpoint."""
     shifted = values + fraction * (endpoint - values)
     return np.minimum(shifted, np.nextafter(endpoint, -np.inf))
-
-
-def original_trials() -> tuple[dict[float, FloatArray], FloatArray]:
-    """Replay the archive's reference and evaluation streams in their draw order."""
-    reference, evaluate, _ = np.random.SeedSequence(SEED).spawn(3)
-    reference_rng, evaluation_rng = np.random.default_rng(reference), np.random.default_rng(evaluate)
-    refs = {}
-    baseline = None
-    for shape in sorted((*SHAPE_GRID, *SHAPE_MIDPOINTS)):
-        null = draw_gev(reference_rng, shape, REFERENCE_RUNS, BLOCKS)
-        observations = draw_gev(evaluation_rng, shape, EVALUATION_RUNS, BLOCKS)
-        if shape in SHAPE_GRID:
-            refs[shape] = score_samples(null, PERIOD)
-        if shape == STRESS_SHAPE:
-            baseline = observations
-    assert baseline is not None
-    return refs, baseline
 
 
 def independent_trials() -> tuple[dict[float, FloatArray], FloatArray]:
@@ -201,6 +183,7 @@ def station_step_scope() -> Row:
 
 def main() -> None:
     output = VALIDATION / "stress_scope.json"
+    refs, observations = original_grid_trials()
     write_json(output, {
         "shock_scope": {
             "settings": {
@@ -212,7 +195,7 @@ def main() -> None:
                 "original_seed": SEED, "replication_seed": REPLICATION_SEED,
                 "additive_shock_in_scale_units": ADDITIVE_SHOCK,
             },
-            "original_reference_replay": shock_scope(*original_trials()),
+            "original_reference_replay": shock_scope(refs, observations[STRESS_SHAPE]),
             "independent_reference_replication": shock_scope(*independent_trials()),
             "matched_known_shape_budget": matched_known_shape_budget(),
         },

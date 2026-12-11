@@ -1,6 +1,6 @@
 # Calibration and detection study
 
-Run `uv run --locked python validation/study.py` from the repository root. This regenerates the [rate table](simulation_rates.csv), [reference diagnostics](reference_quality.csv), [example samples](matched_examples.json), [summary used by the demo](study_summary.json), and [figure](simulation.svg). The default settings use seed `20261202`, samples of 70 maxima, 8,191 reference draws and 6,000 independent evaluation trials per generating shape. The reference bank stays fixed within the evaluation. Each pointwise Monte Carlo rank therefore has a minimum of 1/8,192, about 0.0122%. The seed and parameters are in the summary.
+Run `uv run --locked python validation/study.py` from the repository root. This regenerates the [rate table](simulation_rates.csv), [reference diagnostics](reference_quality.csv), [example samples](matched_examples.json), figure, and JSON summary. `make results` also exports the summary to the [case page's study data](../docs/study-data.js). The default settings use seed `20261202`, samples of 70 maxima, 8,191 reference draws and 6,000 independent evaluation trials per generating shape. The reference bank stays fixed within the evaluation. Each pointwise Monte Carlo rank therefore has a minimum of 1/8,192, about 0.0122%.
 
 ## Design
 
@@ -15,7 +15,7 @@ The rate denominator is the number of attempted evaluation trials. `mcse` is the
 
 ## Results
 
-On stationary samples under the matched generating shape, all three GEV deletion-shift alert rates ranged from **4.40% to 5.27%** across the tested shapes. In the Gumbel control, matched record selection gave **4.87%** alerts (292/6,000, MCSE 0.28 percentage points). Arbitrary-year deletion in the reference gave **99.55%** (5,973/6,000, MCSE 0.09 percentage points). This contrast isolates a mismatch between the analysis and the way its reference is simulated. It does not compare two valid diagnostics. [Summary and rates](study_summary.json)
+On stationary samples under the matched generating shape, all three GEV deletion-shift alert rates ranged from **4.40% to 5.27%** across the tested shapes. In the Gumbel control, matched record selection gave **4.87%** alerts (292/6,000, MCSE 0.28 percentage points). Arbitrary-year deletion in the reference gave **99.55%** (5,973/6,000, MCSE 0.09 percentage points). The latter rate shows the effect of applying different deletion rules to the observed and simulated samples. [Published simulation data](../docs/study-data.js)
 
 | Short-tailed case, shape −0.30 | 50-year deletion shift | Standardized maximum | Top-two gap |
 | --- | ---: | ---: | ---: |

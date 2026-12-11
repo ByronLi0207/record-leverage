@@ -136,19 +136,6 @@ def bootstrap_case_intervals(
             "paired_bootstrap_total": paired_total}
 
 
-def bootstrap_levels(
-    fit: Fit,
-    periods: tuple[float, ...],
-    model_id: str,
-    uniforms: NDArray[np.float64],
-    times: NDArray[np.float64] | None,
-    *,
-    support_ok: bool,
-) -> tuple[list[list[float]] | None, int, int]:
-    summary = bootstrap_case_intervals(fit, periods, model_id, uniforms, times, support_ok=support_ok)
-    return summary["interval"], summary["bootstrap_valid"], summary["bootstrap_total"]
-
-
 def shape_profile(values: NDArray[np.float64], best: Fit) -> dict[str, Any]:
     best_value = gev_log_likelihood(best, values)
     offsets, independent_offsets = [], []
@@ -192,8 +179,9 @@ def bootstrap_seed_check(fit: Fit, n: int) -> dict[str, Any]:
         for seed in seeds:
             uniforms = np.random.default_rng(seed).random((draws, n))
             uniforms = np.maximum(uniforms, np.nextafter(0.0, 1.0))
-            intervals, _, _ = bootstrap_levels(fit, (50,), "gumbel-lmom", uniforms,
-                                               None, support_ok=True)
+            intervals = bootstrap_case_intervals(
+                fit, (50,), "gumbel-lmom", uniforms, None, support_ok=True,
+            )["interval"]
             if intervals is None:
                 raise RuntimeError("Gumbel bootstrap precision check could not form an interval")
             uppers.append(intervals[0][1])

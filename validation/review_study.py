@@ -275,20 +275,25 @@ def split_alerts(
     }
 
 
-def original_trials() -> Row:
-    """Recover the original seeded null samples and the fixed-index shocks."""
+def original_grid_trials() -> tuple[dict[float, FloatArray], dict[float, FloatArray]]:
+    """Replay the original grid in the same draw order, including discarded midpoints."""
     reference_seed, evaluation_seed, _ = np.random.SeedSequence(SEED).spawn(3)
     reference_rng = np.random.default_rng(reference_seed)
     evaluation_rng = np.random.default_rng(evaluation_seed)
     refs = {}
     observed = {}
     for shape in sorted((*SHAPE_GRID, *SHAPE_MIDPOINTS)):
-        # Draw at every original grid point and midpoint to reproduce stream order.
         draws = draw_gev(reference_rng, shape, REFERENCE_RUNS, BLOCKS)
         trials = draw_gev(evaluation_rng, shape, EVALUATION_RUNS, BLOCKS)
         if shape in SHAPE_GRID:
             refs[shape] = score_samples(draws, PERIOD)
             observed[shape] = trials
+    return refs, observed
+
+
+def original_trials() -> Row:
+    """Recover the original seeded null samples and the fixed-index shocks."""
+    refs, observed = original_grid_trials()
     bank = list(refs.values())
 
     stationary = []

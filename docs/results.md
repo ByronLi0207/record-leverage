@@ -43,13 +43,11 @@ The ranks are in each period's `calibration` object. `gev_bonferroni_p` gives th
 
 ### Prepare a CSV of peaks
 
-For your own data, pass the path to a UTF-8 CSV. Use one row per block in time order and at least four finite maxima. At least two distinct values must remain after removing the record.
+For your own data, pass the path to a UTF-8 CSV with unique column names and one row per block in time order. Include at least four finite maxima. At least two distinct values must remain after removing the record.
 
-The default peak column is `maximum_c`. Header matching ignores case and surrounding spaces. Use a decimal point. Quote numbers with thousands separators, such as `"1,234.5"`. If the CSV has a `complete_summer` column, set it to `TRUE` for rows to include and `FALSE` for rows to skip.
+The default peak column is `maximum_c`. Use `--column` to name a different peak column. Header matching ignores case and surrounding spaces. Use a decimal point. Quote numbers with thousands separators, such as `"1,234.5"`. If the CSV has a `complete_summer` column, set it on every row. Use `TRUE` to include a row and `FALSE` to skip it.
 
-Use `--column` to name a different peak column.
-
-The CSV accepts one finite block maximum per row in the named column, ordered by time, with unique column names. Provide a valid `complete_summer` flag on every row when that column is present. Malformed quotes or extra fields report the record's starting line. The zero-based `record_index` addresses retained maxima, and `record_csv_line` gives the one-based line in the source file. In CLI JSON, `status: "unavailable"` identifies a failed comparison and `status: "descriptive"` identifies a computed comparison with a fitted limit that excludes an observation used in either fit. Both report a reason. [Python API example](#python-api)
+Malformed quotes or extra fields report the record's starting line. The zero-based `record_index` addresses retained maxima, and `record_csv_line` gives the one-based line in the source file. In CLI JSON, `status: "unavailable"` identifies a failed comparison and `status: "descriptive"` identifies a computed comparison with a fitted limit that excludes an observation used in either fit. Both report a reason. [Python API example](#python-api)
 
 ### Replay the simulations
 

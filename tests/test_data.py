@@ -156,7 +156,7 @@ def test_block_csv_audits_an_export_with_spaced_headers_and_grouped_peaks(tmp_pa
         "\r\n  Maximum_C  , Complete_Summer ,notes\r\n"
         "1000, true,checked\r\n,,\r\n"
         '"1,130.25",TRUE,checked\r\n'
-        ",FALSE,not sampled\r\n"
+        "9999,FALSE,excluded\r\n"
         "1160,true,checked\r\n"
         '"1,345.75",TRUE,"reviewed\r\nrecord"\r\n'
     ).encode("utf-8-sig"))
@@ -177,14 +177,8 @@ def test_block_csv_accepts_thousands_separators(tmp_path: Path) -> None:
     assert read_sample(sample, "maximum_c") == [1250, 12480, 123456, 1250.5, -1250.5, 12480, 1000005]
 
 
-def test_spaced_completeness_header_cannot_admit_an_excluded_record(tmp_path: Path) -> None:
-    sample = tmp_path / "flows.csv"
-    sample.write_text("peak, Complete_Summer \n1000,true\n1130,true\n9999,false\n1160,true\n1345,true\n")
-    assert read_sample(sample, "peak") == [1000, 1130, 1160, 1345]
-
-
 @pytest.mark.parametrize(("content", "diagnostics"), [
-    ("\nyear,other\n2020,1130\n", ("line 2", "column", "maximum_c", "--column")),
+    ("\nyear,other\n2020,1130\n", ("line 2", "column", "maximum_c", "does not contain", "--column")),
     ("year,maximum_c, MAXIMUM_C \n2020,1130,9000\n", ("line 1", "column 3", "duplicate", "rename")),
     ("year,maximum_c\n2020,1,130\n", ("line 2", "column 3", "quote", '"1,500"')),
     ("year,maximum_c\n2020\n", ("line 2", "column 'maximum_c'", "missing", "enter")),

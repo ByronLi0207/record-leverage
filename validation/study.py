@@ -22,6 +22,7 @@ FloatArray = NDArray[np.float64]
 BoolArray = NDArray[np.bool_]
 Row = dict[str, Any]
 
+HERE = Path(__file__).resolve().parent
 SEED = 20261202
 BLOCKS = 70
 REFERENCE_RUNS = 8191
@@ -442,6 +443,12 @@ def write_json(path: Path, values: Any) -> None:
     path.write_text(json.dumps(values, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
+def read_published_summary() -> Row:
+    """Read the checked-in study data served by the offline case page."""
+    script = (HERE.parent / "docs/study-data.js").read_text(encoding="utf-8").strip()
+    return json.loads(script.removeprefix("window.recordLeverageStudy = ").removesuffix(";"))
+
+
 def make_plot(path: Path, summary: Row) -> None:
     os.environ.setdefault("MPLCONFIGDIR", str(Path(__file__).resolve().parents[1] / ".work" / "matplotlib"))
     import matplotlib
@@ -560,12 +567,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference-runs", type=int, default=REFERENCE_RUNS)
     parser.add_argument("--evaluation-runs", type=int, default=EVALUATION_RUNS)
-    parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parent)
+    parser.add_argument("--output-dir", type=Path, default=HERE)
     parser.add_argument("--figures-only", action="store_true",
                         help="Redraw the plots from the existing study summary.")
     args = parser.parse_args()
     if args.figures_only:
-        summary = json.loads((args.output_dir / "study_summary.json").read_text(encoding="utf-8"))
+        try:
+            summary = json.loads((args.output_dir / "study_summary.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            if args.output_dir.resolve() != HERE:
+                raise
+            summary = read_published_summary()
         make_plot(args.output_dir / "simulation.svg", summary)
         return
     rates, reference_quality, examples = simulate(args.reference_runs, args.evaluation_runs)
