@@ -354,7 +354,7 @@ A small rank means few simulations produced a scaled change as large as yours. F
 
 ### Kamloops case
 
-The case uses **70 complete summers** and includes the **47.3°C** record in the full fits. All values use the 2021 reference date. Changes use unrounded estimates. The nominal 95% bootstrap intervals for fitted levels and the paired ranges for shifts in new series use 6,399 draws for Gumbel and 1,599 for each likelihood row. Open `docs/index.html` from a checkout to explore the four fits offline. [Case HTML source](index.html), [case JSON](../validation/case.json) and [source and complete-summer rules](../data/README.md).
+The case uses **70 complete summers** and includes the **47.3°C** record in the full fits. All values use the 2021 reference date. Changes use unrounded estimates. Full-fit return-level intervals use the 2.5th and 97.5th bootstrap percentiles, for a nominal level of 95%. Paired ranges use the same percentiles of shifts in new series simulated from the full fit. The case uses 6,399 bootstrap draws for Gumbel and 1,599 for each likelihood fit. Open `docs/index.html` from a checkout to explore the four fits offline. [Case HTML source](index.html), [case JSON](../validation/case.json) and [source and complete-summer rules](../data/README.md).
 
 | 50-year level, °C | All summers | Record withheld | Change | Full-fit interval | Simulated shift range |
 | --- | ---: | ---: | ---: | --- | --- |
@@ -363,7 +363,11 @@ The case uses **70 complete summers** and includes the **47.3°C** record in the
 | GEV, stationary likelihood | 43.084 | 40.562 | +2.522 | 41.3–44.6 | 0.2–1.4 |
 | GEV, linear location trend | 43.683 | 41.074 | +2.609 | 41.8–45.3 | 0.2–1.4 |
 
+Among displayed L-moment percentile intervals, the true 50-year level was covered in 1,129 of 1,200 Gumbel series (94.1%), 1,086 of 1,137 GEV series at ξ = −0.30 (95.5%), and 1,104 of 1,197 GEV series at ξ = +0.30 (92.2%). The study used 1,200 series per design and 799 bootstrap draws per fit. [L-moment interval study](../validation/INTERVAL_STUDY.md)
+
 In simulations, GEV likelihood percentile intervals covered the true 50-year level in 86–90% of series across three designs. The true level was above the upper bound in 58 of 59 misses. The study used the stationary and trend case fits and a short-tail trend variant, with 160 series per design and 119 bootstrap draws per fit. [Likelihood interval study](../validation/MLE_INTERVAL_STUDY.md)
+
+The coverage estimates apply to the study settings, which used fewer bootstrap draws than the reported case intervals.
 
 **The GEV L-moment fit puts its upper endpoint at 44.22°C, below the observed record.** Its change still describes the behavior of that estimator. The likelihood rows require all fitted points to lie in support. Allowing a location step at the 2013 switch in the contributing station changes the 50-year trend-fit shift from **+2.609°C to +3.024°C**. Across five seeds, the Gumbel level interval's upper bound varied by 0.251°C with 1,599 draws and 0.066°C with 6,399 draws. [Case fits, station step and bootstrap checks](../validation/case.json)
 

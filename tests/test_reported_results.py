@@ -133,6 +133,23 @@ def test_cli_replays_archived_comparisons_and_reference_ranks(capsys) -> None:
     assert "each series' signed change (with minus without) by its full-fit scale" in summary
 
 
+def test_kamloops_guide_reports_lmoment_level_coverage() -> None:
+    guide = (ROOT / "docs/results.md").read_text(encoding="utf-8")
+    case = guide.split("### Kamloops case", 1)[1].split("### Numerical and simulation checks", 1)[0]
+    archive = json.loads((ROOT / "validation/interval_study.json").read_text(encoding="utf-8"))
+
+    assert "Among displayed L-moment percentile intervals" in case
+    for scenario in archive["scenarios"]:
+        counts = scenario["percentile_level_interval"]
+        covered, evaluated = counts["covered"], counts["evaluated"]
+        design = "Gumbel series"
+        if scenario["model"] == "gev":
+            shape = f"{scenario['shape']:+.2f}".replace("-", "−")
+            design = f"GEV series at ξ = {shape}"
+        assert f"{covered:,} of {evaluated:,} {design} ({covered / evaluated:.1%})" in case
+    assert f"{archive['bootstrap_draws_per_outer_fit']:,} bootstrap draws per fit" in case
+
+
 def test_reported_power_and_support_counts_match_the_endpoint_replay() -> None:
     study = read_published_summary()
     four = next(row for row in study["power_gev_50"] if row["shock"] == 4)
