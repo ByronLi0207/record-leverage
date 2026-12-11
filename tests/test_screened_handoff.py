@@ -85,6 +85,22 @@ def test_screened_markdown_shows_the_record_qualifier_and_all_exclusions(tmp_pat
         assert year in row and reason in row
 
 
+def test_screened_markdown_formats_exclusion_dates_as_iso(tmp_path, screened_inputs):
+    _, log_file, args = screened_inputs
+    year_first = LATE.replace("0010,2025,2025-07-12", "0011,2025,2025/7/1")
+    partial = OTHER.replace("0099,2016,,", "0098,2016,2016-03,")
+    log_file.write_text(LOG_HEADER + EARLY + LATE + year_first + OTHER + partial, encoding="utf-8-sig")
+
+    target = tmp_path / "review.md"
+    assert main([*args, "--handoff", str(target)]) == 0
+    excluded = target.read_text(encoding="utf-8").split("Excluded peaks", 1)[1]
+    assert "| 0009 | 2017 | 2017-05-06 |" in excluded
+    assert "| 0010 | 2025 | 2025-07-12 |" in excluded
+    assert "| 0011 | 2025 | 2025-07-01 |" in excluded
+    assert "| 0099 | 2016 | — |" in excluded
+    assert "| 0098 | 2016 | 2016-03 |" in excluded
+
+
 @pytest.mark.parametrize(("qualifiers", "has_reason"), [
     ('"MAXDAILYMEAN, greaterthan"', False),
     ('"MAXDAILYMEAN, GREATERTHAN, ESTIMATED"', True),

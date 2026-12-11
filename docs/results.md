@@ -123,15 +123,15 @@ record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-colu
 ```
 
 ```text
-NORTH-FORK, 50-year return level change with the record included. Gumbel +267.13, GEV +433.359.
+NORTH-FORK, 50-year return level change with the record included. Gumbel +267.13, GEV +433.36.
 Record 1684 at examples/annual-river-peaks.csv:25, 2024-06-08, block 2024 (13 block maxima).
-WEST-FORK, 50-year return level change with the record included. Gumbel +98.5149, GEV +178.072.
+WEST-FORK, 50-year return level change with the record included. Gumbel +98.51, GEV +178.07.
 Record 581 at examples/annual-river-peaks.csv:20, 2020-11-16, block 2021 (12 block maxima).
 WEST-FORK is missing year 2017.
 Wrote 4 summary rows to summary.csv.
 ```
 
-Use one retained row per station and year. Gaps are listed and the fit uses the observed peaks. A repeated year at the same station is an input error.
+Use one retained row per station and year. If a peak is unavailable, omit its row. With `--year-column`, the summary lists gaps between observed years. The fit uses the observed peaks. A repeated year at the same station is an input error.
 
 The CSV has one row per station, period and model. It includes the sampled years, block count, record location, both return levels, their signed difference, support checks and the reference rank. For GEV the rank is the largest across the tested shapes.
 
@@ -139,7 +139,7 @@ After a successful analysis, the summary replaces an existing regular output fil
 
 Without `--station-column` the file name identifies the series. Map `--year-column` for the annual sample span. For annual peak dates, use `--date-column` with at least one of `--year-column`, `--station-column` or `--summary-csv`. Dates use `YYYY-MM-DD`. When the date and block end year are both mapped, the date must fall in the end year or the preceding calendar year. Peak dates must increase within each station in block end year order. The text summary shows the record's magnitude and source line, with its date and block year when available.
 
-Use `--details` for the full station reports as JSON.
+When you run a single-series comparison with `--year-column` and no file export, the text also gives both fitted return levels and their reference ranks. Use `--details` for the full report as JSON.
 
 ```sh
 record-leverage examples/annual-river-peaks.csv --column peak_m3s --station-column station --year-column water_year --date-column peak_date --period 50 --draws 99 --seed 17 --details
@@ -198,18 +198,18 @@ At a 10% review threshold for the GEV 100-year level, only `DEMO-0012` needs a c
 
 > - DEMO-0012 has 85 peaks, 1941–2025. Record 28100, year 1960, 1959-11-23, CSV line 107. Qualifier UNKNOWNREGULATION,ESTIMATED.
 
-The report shows both exclusions. The peak values below are in ft^3/s.
+The report shows both exclusions. The peak values below are in ft^3/s. The Markdown table writes recognized dates as `YYYY-MM-DD` and preserves other date text from the log.
 
 | Station | Water year | Peak date | Peak | Qualifier | Source CSV line |
 | --- | --- | --- | --- | --- | --- |
-| DEMO-0013 | 2025 | 3/10/2025 | 57500 | DAMFAILURE | 258 |
+| DEMO-0013 | 2025 | 2025-03-10 | 57500 | DAMFAILURE | 258 |
 | DEMO-0014 | 1941 | 1941-03-04 | 44000 | MAXDAILYMEAN | 259 |
 
 The screened peaks need a `qualifiers` column. An empty cell is allowed. The log uses `station_id`, `water_year`, `peak_date`, `peak_flow`, `flow_unit`, `qualifiers`, `source_line`, and `exclusion_reason`. Keep the full log, including exclusions before or after the fitted years. Use a log with just the header when screening kept every peak.
 
 The station notes give the record's qualifier and the line in the screened CSV. The excluded peaks table gives the original source CSV line. **Why excluded** appears for a manual reason or when the triggering codes differ from the full qualifier list. `UNKNOWNREGULATION` means regulation or diversion affected the peak to an unknown degree. [USGS qualifier definitions](https://api.waterdata.usgs.gov/docs/ogcapi/migration/#qualifier-code-mapping)
 
-For a spreadsheet, use `--handoff screened-review.csv`. In Excel, import **Station** and **Seed** as Text. Filter **Row type** to show comparisons or excluded peaks. Each row carries **Data source**. **Units** gives the analysis units on comparisons and the units from the log on exclusions. A comparison gives the **Input file** and **Record CSV line** in the screened input. An exclusion gives the **Source CSV line** in the original export and the full logged reason.
+For a spreadsheet, use `--handoff screened-review.csv`. In Excel, import **Station** and **Seed** as Text. Filter **Row type** to show comparisons or excluded peaks. Each row carries **Data source**. **Units** gives the analysis units on comparisons and the units from the log on exclusions. A comparison gives the **Input file** and **Record CSV line** in the screened input. An exclusion gives the **Source CSV line** in the original export, the date as logged, and the full logged reason.
 
 To replay the analysis, keep the Markdown handoff with the original export, screened input and exclusion log. The Markdown handoff records the replay settings.
 

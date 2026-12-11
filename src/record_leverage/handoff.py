@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TextIO
 
-from .data import ExcludedPeak
+from .data import ExcludedPeak, _annual_date
 from .summary_csv import _REFERENCE_KEYS, format_missing_years
 
 
@@ -181,6 +181,12 @@ def _write_exclusion_table(stream: TextIO, exclusions: list[dict], settings: dic
     print("\n| " + " | ".join(labels.get(key, key) for key in keys) + " |", file=stream)
     print("| " + " | ".join("---" for _ in keys) + " |", file=stream)
     for row in rows:
+        if stamp := row["Peak date"]:
+            try:
+                row["Peak date"] = _annual_date(stamp, allow_slash_dates=True).isoformat()
+            except ValueError:
+                # Keep the source text when the date of an excluded peak is uncertain.
+                pass
         print("| " + " | ".join(_md_cell(row[key]) for key in keys) + " |", file=stream)
 
 

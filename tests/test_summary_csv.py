@@ -5,6 +5,7 @@ from itertools import combinations
 import json
 import math
 from pathlib import Path
+import re
 from statistics import mean
 
 import pytest
@@ -54,6 +55,23 @@ def test_summary_gumbel_agrees_with_pairwise_reference(tmp_path: Path) -> None:
         assert float(report["return_level_with_record"]) == pytest.approx(with_record, rel=1e-12)
         assert float(report["return_level_without_record"]) == pytest.approx(without_record, rel=1e-12)
         assert float(report["difference"]) == pytest.approx(with_record - without_record, rel=1e-12)
+
+
+def test_annual_compact_output_uses_consistent_change_precision(tmp_path: Path, capsys) -> None:
+    source = Path(__file__).resolve().parents[1] / "examples" / "annual-river-peaks.csv"
+    target = tmp_path / "summary.csv"
+    assert main([
+        str(source), "--column", "peak_m3s", "--station-column", "station", "--year-column", "water_year",
+        "--period", "50", "--draws", "99", "--seed", "17", "--summary-csv", str(target),
+    ]) == 0
+
+    changes = []
+    for line in capsys.readouterr().out.splitlines():
+        if "with the record included." in line:
+            match = re.search(r"Gumbel ([+-]\d+\.\d{2}), GEV ([+-]\d+\.\d{2})\.$", line)
+            assert match, line
+            changes.extend(map(float, match.groups()))
+    assert changes == pytest.approx([float(row["difference"]) for row in read_summary(target)], abs=0.005)
 
 
 def test_grouped_summary_csv_retains_source_metadata(tmp_path: Path, capsys) -> None:
@@ -132,22 +150,31 @@ def test_grouped_summary_csv_retains_source_metadata(tmp_path: Path, capsys) -> 
         assert float(csv_row["reference_proportion"]) == stations[0]["periods"][0]["calibration"][rank_key]
 
 
-def test_annual_text_identifies_withheld_peak(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize("station_args, label", [([], "annual.csv"), (["--station-column", "station"], "A")])
+def test_single_annual_text_keeps_levels_ranks_and_record_metadata(
+    tmp_path: Path, capsys, station_args: list[str], label: str,
+) -> None:
     source = tmp_path / "annual.csv"
     source.write_text(
-        "water_year,peak_date,peak_cfs\n"
-        "1940,1940-04-09,40000\n"
-        "1941,1941-03-18,95000\n"
-        "1942,1942-02-17,70000\n"
-        '1943,1942-10-16,"418,000"\n',
+        "station,water_year,peak_date,peak_cfs\n"
+        "A,1939,1939-04-09,40000\n"
+        "A,1941,1941-03-18,95000\n"
+        "A,1942,1942-02-17,70000\n"
+        'A,1943,1942-10-16,"418,000"\n',
         encoding="utf-8",
     )
 
-    assert main([str(source), "--column", "peak_cfs", "--year-column", "water_year",
-                 "--date-column", "peak_date", "--period", "50", *SIMULATION]) == 0
-    assert f"Record 418000 at {source}:5, 1942-10-16, block 1943 (4 block maxima)." in (
-        capsys.readouterr().out.splitlines()
-    )
+    args = [str(source), "--column", "peak_cfs", "--period", "50", *SIMULATION]
+    assert main(args) == 0
+    plain = capsys.readouterr().out.splitlines()
+    assert main([*args, *station_args, "--year-column", "water_year", "--date-column", "peak_date"]) == 0
+    annual = capsys.readouterr().out.splitlines()
+    assert annual[0] == f"{label}, 50-year return levels with and without the record"
+    for prefix in ("  Gumbel", "  GEV", "  Reference ranks:"):
+        assert next(line for line in plain if line.startswith(prefix)) in annual
+    assert f"Record 418000 at {source}:5, 1942-10-16, block 1943 (4 block maxima)." in annual
+    assert f"{label} is missing year 1940." in annual
+    assert any("--details" in line and "JSON" in line for line in annual)
 
 
 @pytest.mark.parametrize(("second_row", "column", "diagnostic"), [

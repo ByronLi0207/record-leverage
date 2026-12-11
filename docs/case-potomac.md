@@ -55,7 +55,7 @@ cut -d, -f13-16,20 potomac-summary.csv
 ```
 
 ```text
-potomac-peaks.csv, 50-year return level change with the record included. Gumbel +13806.9, GEV +25597.
+potomac-peaks.csv, 50-year return level change with the record included. Gumbel +13806.89, GEV +25597.04.
 Record 480000 at potomac-peaks.csv:43, 1936-03-19, block 1936 (131 block maxima).
 Wrote 2 summary rows to potomac-summary.csv.
 model,return_level_with_record,return_level_without_record,difference,reference_proportion

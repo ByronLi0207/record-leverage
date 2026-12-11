@@ -202,6 +202,30 @@ def test_block_csv_errors_explain_what_to_correct(
         assert fragment in output.err.lower()
 
 
+def test_missing_annual_peak_explains_how_to_leave_a_year_gap(tmp_path: Path, capsys) -> None:
+    import json
+
+    from record_leverage.cli import main
+
+    source = tmp_path / "annual.csv"
+    observed = "water_year,peak\n2019,15\n2021,22\n2022,29\n2023,44\n"
+    source.write_text(observed.replace("2019,15\n", "2019,15\n2020,\n"), encoding="utf-8")
+    args = [str(source), "--column", "peak", "--year-column", "water_year",
+            "--period", "50", "--draws", "19", "--seed", "2", "--json"]
+
+    assert main(args) == 2
+    error = capsys.readouterr().err
+    assert f"{source.as_posix()}: CSV line 3, column 'peak'" in error.replace("\\", "/")
+    assert "drop this row" in error
+    assert "--year-column to report gaps" in error
+
+    source.write_text(observed, encoding="utf-8")
+    assert main(args) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["missing_years"] == [2020]
+    assert report["n"] == 4
+
+
 @pytest.mark.parametrize("number", [
     "0,125", "0,845", "-0,845", "+000,845", "0,845e0", "01,250", "0,125.5", "0,125,500",
     "1,2", "1,25", "12,34,567", "1,2500",

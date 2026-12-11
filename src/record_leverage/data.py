@@ -206,7 +206,9 @@ def _sample_records(
             if flag != "true":
                 raise ValueError(f"CSV line {line}, column 'complete_summer': enter TRUE or FALSE")
         if not cell:
-            raise ValueError(f"CSV line {line}, column {column!r}: missing peak. Enter a finite number.")
+            raise ValueError(f"CSV line {line}, column {column!r}: missing peak. Enter a finite number. "
+                             "If the peak is unavailable, drop this row. For annual peaks, "
+                             "use --year-column to report gaps between observed years.")
         yield SampleRow(_csv_number(cell, line, column), line), row
 
 

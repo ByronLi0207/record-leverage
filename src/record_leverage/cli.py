@@ -54,13 +54,24 @@ def _record_summary(report: dict, csv: Path) -> str:
     return f"Record {report['record_value']:g} at {source} ({report['n']} block maxima)."
 
 
+def _missing_years_line(report: dict) -> str | None:
+    if missing := report.get("missing_years"):
+        years = format_missing_years(missing, ", ")
+        label = "year" if len(missing) == 1 else "years"
+        return f"{report['station']} is missing {label} {years}."
+    return None
+
+
 def _summary(report: dict, csv: Path) -> str:
     lines = []
     daily = report.get("daily")
-    block_unit = "year" if daily else "block"
+    annual = report.get("sample_start_year") is not None
+    block_unit = "year" if daily or annual else "block"
+    station = report.get("station")
+    prefix = f"{station}, " if station is not None else ""
     has_invalid_fits = False
     for period in report["periods"]:
-        lines.append(f"{period['period']:g}-{block_unit} return levels with and without the record")
+        lines.append(f"{prefix}{period['period']:g}-{block_unit} return levels with and without the record")
         for model in period["models"]:
             if model["status"] == "unavailable":
                 lines.append(f"  {model['label']}: not fitted ({model['reason']})")
@@ -101,6 +112,8 @@ def _summary(report: dict, csv: Path) -> str:
             lines.append(f"  Invalid reference fits: {', '.join(invalid_fits)}.")
 
     lines.append(_record_summary(report, csv))
+    if missing_years := _missing_years_line(report):
+        lines.append(missing_years)
     if daily:
         start, end = daily["season_months"]
         blocks = daily["blocks"]
@@ -117,6 +130,8 @@ def _summary(report: dict, csv: Path) -> str:
         lines.append("Invalid reference fits also count conservatively in the upper tail.")
     lines.append("The reference assumes independent blocks, a stationary model and a GEV shape on the prespecified grid.")
     lines.append("See docs/results.md for how to read the ranks.")
+    if station is not None:
+        lines.append("Use --details to print the full report as JSON.")
     return "\n".join(lines)
 
 
@@ -133,20 +148,23 @@ def _handoff_summary(report: dict, csv: Path) -> str:
     lines = []
     for period in report["periods"]:
         changes = []
+        scientific = any(
+            0 < abs(model["delta"]) < 0.005 or abs(model["delta"]) >= 1e12
+            for model in period["models"] if model["delta"] is not None
+        )
+        change_format = ".2e" if scientific else ".2f"
         for model in period["models"]:
             name = model["label"].split(" · ")[0]
             if model["status"] == "unavailable":
                 changes.append(f"{name} unavailable")
             else:
                 note = " (descriptive only)" if model["status"] == "descriptive" else ""
-                changes.append(f"{name} {model['delta']:+.6g}{note}")
+                changes.append(f"{name} {model['delta']:+{change_format}}{note}")
         lines.append(f"{station}, {period['period']:g}-{block_unit} return level change "
                      f"with the record included. {', '.join(changes)}.")
     lines.append(_record_summary(report, csv))
-    if report["missing_years"]:
-        years = format_missing_years(report["missing_years"], ", ")
-        label = "year" if len(report["missing_years"]) == 1 else "years"
-        lines.append(f"{station} is missing {label} {years}.")
+    if missing_years := _missing_years_line(report):
+        lines.append(missing_years)
     return "\n".join(lines)
 
 
@@ -377,7 +395,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 label = "exclusion" if len(exclusions) == 1 else "exclusions"
                 extra = f" and {len(exclusions)} {label}"
             print(f"Wrote {written} handoff rows{extra} to {report_file}.")
-        elif handoff:
+        elif args.summary_csv is not None or len(reports) > 1:
             for report in reports:
                 print(_handoff_summary(report, args.csv))
             if args.summary_csv is not None:
