@@ -207,3 +207,20 @@ def test_daily_handoff_keeps_block_and_rounding_settings(tmp_path):
     report = target.read_text(encoding="utf-8")
     assert "Daily blocks use months 2-2, minimum coverage 0.95." in report
     assert "Nearest bins (quantum 1.0, location 600.0, scale 100.0, origin 0.0)." in report
+
+
+def test_daily_markdown_handoff_explains_excluded_edge_years(tmp_path):
+    source = tmp_path / "tide-flood-daily.csv"
+    complete = [f"{year}-01-{day:02d},{1 + offset / 10 + day / 100}\n"
+                for offset, year in enumerate(range(2018, 2022)) for day in range(1, 4)]
+    source.write_text("date,value\n2017-01-30,2.1\n2017-01-31,\n" + "".join(complete)
+                      + "2022-01-01,2.2\n2022-01-02,2.3\n", encoding="utf-8")
+    target = tmp_path / "weekly.md"
+
+    assert main([str(source), "--daily", "--season-months", "1-1", "--min-coverage", "0.09",
+                 "--period", "50", "--shape", "0", "--draws", "9", "--seed", "17",
+                 "--units", "m MLLW", "--source", "Synthetic daily tide example", "--handoff", str(target)]) == 0
+    report = target.read_text(encoding="utf-8")
+    assert "Daily coverage: 4 of 6 blocks retained." in report
+    assert "- Excluded block 2017: 1/31 days present." in report
+    assert "- Excluded block 2022: 2/31 days present." in report

@@ -119,7 +119,7 @@ The single-series text summary gives the Gumbel change in the peak units and as 
 
 ### Find peaks in daily readings
 
-Use `--daily` for one series with one row per date. Dates use `YYYY-MM-DD`. The default columns are `date` and `value`. Use `--date-column` and `--column` to name other columns.
+Use `--daily` for one series with one row per date. Dates use `YYYY-MM-DD` by default. Use `--date-format mdy` for month-first `M/D/YYYY` dates. The default columns are `date` and `value`. Use `--date-column` and `--column` to name other columns.
 
 The default block is a calendar year. `--season-months START-END` selects inclusive months, and a season such as `12-2` is labeled by the year it ends. Only values in the selected months are read. Leave missing readings blank. Missing dates and blank values count against coverage over the whole block, including leap days.
 
@@ -145,6 +145,28 @@ See docs/results.md for how to read the ranks.
 ```
 
 JSON includes daily coverage counts for each block and the date and CSV line of each retained peak. Ties within a block use the earliest date.
+
+For the NOAA daily high-tide flooding CSV, map `day` and `maxWL` and select month-first dates. A Markdown handoff records how many blocks passed and the observed and expected day counts for every excluded block. [NOAA daily flood count CSV documentation](https://api.tidesandcurrents.noaa.gov/dpapi/prod/#htf)
+
+```sh
+curl -fsSL 'https://api.tidesandcurrents.noaa.gov/dpapi/prod/webapi/htf/htf_daily.csv?station=8638610&start_date=20170115&end_date=20261020&datum=mllw&units=metric' -o tide-flood-daily.csv
+record-leverage tide-flood-daily.csv --daily --date-column day --column maxWL --date-format mdy \
+  --min-coverage 0.98 --period 50 --draws 9999 --seed 17 --units 'm MLLW' \
+  --source 'NOAA CO-OPS station 8638610' --handoff weekly-tide.md
+```
+
+```text
+Largest percent change by magnitude is +3.23618% at tide-flood-daily.csv (Gumbel, 50 years).
+Wrote 2 handoff rows to weekly-tide.md.
+```
+
+**Coverage in `weekly-tide.md`**
+
+```text
+Daily coverage: 8 of 10 blocks retained.
+- Excluded block 2017: 351/365 days present.
+- Excluded block 2026: 293/365 days present.
+```
 
 ### Write a CSV for several stations
 

@@ -98,6 +98,7 @@ def _extra_exclusion_reason(row: dict) -> str:
 
 def _write_markdown(
     stream: TextIO, rows: list[dict], settings: dict, exclusions: list[dict] | None,
+    *, daily_blocks: Sequence[dict] = (),
 ) -> None:
     first = rows[0]
     units = _md_cell(first["Units"])
@@ -108,6 +109,8 @@ def _write_markdown(
     if daily := settings.get("Daily blocks"):
         start, end = daily["season_months"]
         print(f"Daily blocks use months {start}-{end}, minimum coverage {daily['min_coverage']!r}.", file=stream)
+        if daily.get("date_format") == "mdy":
+            print("Use `--date-format mdy` to replay month-first input dates.", file=stream)
     peaks = "retained peaks" if exclusions is not None else "peaks"
     print(f"Levels and {peaks} are in {units}. Both models use L-moments.", file=stream)
     measurement = settings["Reference measurement"]
@@ -151,6 +154,12 @@ def _write_markdown(
         print(f"- {_md_cell(row['Station'])} has {row['Peaks used']} peaks{span}. "
               f"Record {_md_cell(row['Record'])}{year}{stamp}, CSV line {row['Record CSV line']}.{qualifier}{gaps}{seed}",
               file=stream)
+    if daily_blocks:
+        print(f"\nDaily coverage: {first['Peaks used']} of {len(daily_blocks)} blocks retained.", file=stream)
+        for block in daily_blocks:
+            if not block["included"]:
+                print(f"- Excluded block {block['year']}: "
+                      f"{block['observed_days']}/{block['expected_days']} days present.", file=stream)
     if exclusions is not None:
         _write_exclusion_table(stream, exclusions, settings)
         if meanings := settings.get("Qualifier meanings"):
@@ -247,8 +256,10 @@ def write_handoff(
         "Seed mode": "Fixed" if first["reference_sampling"] == "fixed_seed" else "Fresh",
         "Reference measurement": first.get("reference_measurement", {"kind": "continuous"}),
     })
-    if daily := first.get("daily"):
-        settings["Daily blocks"] = {key: daily[key] for key in ("season_months", "min_coverage")}
+    daily = first.get("daily", {})
+    if daily:
+        settings["Daily blocks"] = {key: daily[key] for key in ("season_months", "min_coverage", "date_format")
+                                    if key in daily}
     metadata = {"Units": units, "Data source": data_source, "Input file": source.name}
     rows = _rows(reports, metadata)
     excluded_rows = None
@@ -271,7 +282,7 @@ def write_handoff(
         temporary = Path(folder) / path.name
         with temporary.open("w", newline="", encoding="utf-8" if markdown else "utf-8-sig") as stream:
             if markdown:
-                _write_markdown(stream, rows, settings, excluded_rows)
+                _write_markdown(stream, rows, settings, excluded_rows, daily_blocks=daily.get("blocks", ()))
             elif excluded_rows is not None:
                 comparisons = [{
                     **row,

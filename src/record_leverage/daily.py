@@ -5,7 +5,7 @@ from __future__ import annotations
 from calendar import monthrange
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from .data import _csv_number, _csv_records
@@ -28,6 +28,7 @@ class DailyBlock:
 
 def read_daily_blocks(
     path: Path, date_column: str, value_column: str, season_months: tuple[int, int], min_coverage: float,
+    *, date_format: str = "iso",
 ) -> list[DailyBlock]:
     """Use full calendar denominators and label each block by its ending year."""
     start, end = season_months
@@ -69,11 +70,16 @@ def read_daily_blocks(
                                      "Include a date and leave the value blank for a missing reading.")
             stamp = row[date_index].strip()
             try:
-                day = date.fromisoformat(stamp)
-                if day.isoformat() != stamp:
-                    raise ValueError
+                if date_format == "mdy":
+                    day = datetime.strptime(stamp, "%m/%d/%Y").date()
+                else:
+                    day = date.fromisoformat(stamp)
+                    if day.isoformat() != stamp:
+                        raise ValueError
             except ValueError as error:
-                raise ValueError(f"CSV line {line}, column {date_column!r}: expected a date in YYYY-MM-DD format") from error
+                expected = "M/D/YYYY format (month first)" if date_format == "mdy" else "YYYY-MM-DD format"
+                hint = " Use --date-format mdy for month-first dates." if date_format == "iso" and "/" in stamp else ""
+                raise ValueError(f"CSV line {line}, column {date_column!r}: expected a date in {expected}.{hint}") from error
             if day in seen:
                 raise ValueError(f"CSV line {line}, column {date_column!r}: duplicate date {day} (first on line {seen[day]})")
             seen[day] = line

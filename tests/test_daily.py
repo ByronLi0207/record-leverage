@@ -7,6 +7,29 @@ import pytest
 from record_leverage.cli import main
 
 
+def test_daily_audit_reads_mdy_dates_from_mapped_source_columns(tmp_path, capsys):
+    source = tmp_path / "tide-flood-daily.csv"
+    source.write_text(
+        "date,value,day,maxWL,maxTime,nanFlag\n"
+        "2019-01-10,5,1/10/2019,1.1,8,0\n"
+        "2020-01-11,6,01/11/2020,1.2,9,0\n"
+        "2021-01-12,7,1/12/2021,1.3,10,0\n"
+        "2022-01-13,8,01/13/2022,1.9,11,0\n",
+        encoding="utf-8",
+    )
+    args = [str(source), "--daily", "--date-column", "day", "--column", "maxWL",
+            "--season-months", "1-1", "--min-coverage", "0.03", "--period", "50",
+            "--shape", "0", "--draws", "9", "--seed", "17", "--json"]
+
+    assert main([*args, "--date-format", "mdy"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["daily"]["date_format"] == "mdy"
+    assert (report["record_value"], report["record_date"], report["record_csv_line"]) == (1.9, "2022-01-13", 5)
+
+    assert main(args) == 2
+    assert "column 'day': expected a date in YYYY-MM-DD format" in capsys.readouterr().err
+
+
 def test_daily_audit_uses_complete_blocks_and_matches_independent_fits(
     tmp_path: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:

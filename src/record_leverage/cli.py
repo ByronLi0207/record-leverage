@@ -279,6 +279,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="expected stations and water years for --review-coverage")
     daily = parser.add_argument_group("daily readings")
     daily.add_argument("--daily", action="store_true", help="form block maxima from dated daily readings")
+    daily.add_argument("--date-format", choices=("iso", "mdy"),
+                       help="daily date format: YYYY-MM-DD (iso, default) or M/D/YYYY (mdy, month first)")
     daily.add_argument("--season-months", type=_season_months, metavar="START-END",
                        help="inclusive months, including across New Year (default: 1-12)")
     daily.add_argument("--min-coverage", type=float, metavar="FRACTION",
@@ -294,6 +296,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--rounding-origin", type=float, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
+        if args.date_format is not None and not args.daily:
+            raise ValueError("--date-format requires --daily.")
         report_file = args.handoff
         units = (args.units or "").strip()
         data_source = (args.source or "").strip()
@@ -383,7 +387,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             value_column = args.column if args.column is not None else "value"
             season_months = args.season_months or (1, 12)
             min_coverage = args.min_coverage if args.min_coverage is not None else 1.0
-            blocks = read_daily_blocks(args.csv, date_column, value_column, season_months, min_coverage)
+            blocks = read_daily_blocks(args.csv, date_column, value_column, season_months, min_coverage,
+                                       date_format=args.date_format or "iso")
             retained = [(block.year, block.peak) for block in blocks if block.peak is not None]
             if len(retained) < 4:
                 raise ValueError(f"daily CSV retained {len(retained)} of {len(blocks)} blocks at "
@@ -451,6 +456,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         for block in blocks
                     ],
                 }
+                if args.date_format == "mdy":
+                    report["daily"]["date_format"] = args.date_format
                 if handoff:
                     report["record_year"] = year
                     years = {year for year, _ in retained}
