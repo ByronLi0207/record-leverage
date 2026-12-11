@@ -386,6 +386,20 @@ def test_coverage_csv_writes_provenance_sidecar(tmp_path, old_screened_pair, wit
     assert json.loads(sidecar.read_text(encoding="utf-8")) == expected
 
 
+def test_coverage_provenance_directory_conflict_identifies_csv_option(tmp_path, capsys, old_screened_pair):
+    output = tmp_path / "coverage.csv"
+    sidecar = tmp_path / "coverage.csv.provenance.json"
+    sidecar.mkdir()
+
+    assert main(_args(*old_screened_pair, output, option="--review-coverage")) == 2
+    error = capsys.readouterr().err.replace("\\", "/")
+    assert f"{sidecar.as_posix()}:" in error
+    assert f"provenance file for coverage CSV {output.as_posix()}." in error
+    assert "Choose a different --review-coverage CSV path" in error
+    assert sidecar.is_dir()
+    assert not output.exists()
+
+
 def test_coverage_provenance_sidecar_cannot_overwrite_an_input(tmp_path, capsys, old_screened_pair):
     peaks, log = old_screened_pair
     output = tmp_path / "coverage.csv"

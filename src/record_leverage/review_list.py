@@ -37,6 +37,12 @@ def write_review_list(
         if output.is_symlink() or (output.exists() and (
             not output.is_file() or any(input_path.exists() and output.samefile(input_path) for input_path in inputs)
         )):
+            if output == sidecar:
+                raise ValueError(
+                    f"{output}: cannot write the provenance file for coverage CSV {path}. "
+                    "Choose a different --review-coverage CSV path so both output files are regular files "
+                    "separate from the input CSVs."
+                )
             option = "--review-coverage" if coverage else "--review-list"
             raise ValueError(f"{output}: choose a regular {option} file separate from the input CSVs.")
 
