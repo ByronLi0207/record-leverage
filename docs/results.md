@@ -2,9 +2,11 @@
 
 Record Leverage measures how much a record peak changes a fitted return level. Start with the command-line examples to analyze a CSV of peaks or find peaks in daily readings.
 
+A block is a time span, such as a year or season, represented by its highest reading. A return level is a threshold the fitted model expects the block peak to exceed once per return period on average.
+
 ## Command-line example
 
-Run these commands from the repository root with the installation environment active. [Installation](../README.md#install) · [Quick start](../README.md#use)
+Run these commands from the repository root with the installation environment active. See [installation](../README.md#install) and the [quick start](../README.md#use).
 
 For a flood example, use the [bundled Potomac peaks](case-potomac.md#try-the-bundled-peaks).
 
@@ -12,7 +14,7 @@ For a flood example, use the [bundled Potomac peaks](case-potomac.md#try-the-bun
 
 The temperature example is Kamloops, British Columbia, whose record of 47.3°C was set in June 2021. The same diagnostic can be used for other block maxima, such as peak river discharge.
 
-The blocks in this example are years. Removing the record lowers the Gumbel 50-year level by 0.67°C. The Gumbel rank of 0.0626 means about 6% of the simulated Gumbel series had a scaled change at least as large. The GEV comparison uses the largest rank across the tested shapes.
+The blocks in this example are years. Removing the record lowers the Gumbel 50-year level by 0.67°C. The Gumbel rank of 0.0626 means about 6% of the simulated Gumbel series had a scaled change at least as large. To get the scaled change, the tool divides the change by the scale of the fit with the record. The scale measures how spread out the peaks are in that model. The generalized extreme value (GEV) comparison uses the largest rank across the tested tail shapes.
 
 The GEV fit to all 70 years puts its upper limit below the 47.3°C record. When either fit excludes an observation used in that fit, treat its comparison and reference rank as descriptive.
 
@@ -31,7 +33,7 @@ record-leverage validation/kamloops-summer-maxima.csv \
   --period 20 --period 50 --period 100 --seed 26012021 --json
 ```
 
-Both commands replay the archived three-period scan. These values come from `periods` in the JSON output.
+Both commands give the same result. They use the same periods and the same seed. The values below come from `periods` in the JSON output.
 
 | `period` | `gumbel_p` | `gev_grid_max_p` | `gev_bonferroni_p` |
 | ---: | ---: | ---: | ---: |
@@ -39,7 +41,7 @@ Both commands replay the archived three-period scan. These values come from `per
 | 50.0 | 0.0626 | 0.9555 | 1.0 |
 | 100.0 | 0.0626 | 0.9776 | 1.0 |
 
-The ranks are in each period's `calibration` object. `gev_bonferroni_p` gives the GEV rank adjusted across the requested periods. A single `--period` requests pointwise calibration. The GEV ranks here are descriptive because the fit excludes an observation.
+Each period's `calibration` object lists its ranks. The same `gev_bonferroni_p` appears for every period. It adjusts the smallest available GEV rank for the number of periods requested. With one `--period`, it equals that period's GEV rank. Here the GEV ranks are descriptive because the fit with the record puts its upper limit below the record.
 
 ### Prepare a CSV of peaks
 
@@ -47,7 +49,9 @@ For your own data, pass the path to a UTF-8 CSV with unique column names and one
 
 The default peak column is `maximum_c`. Use `--column` to name a different peak column. Header matching ignores case and surrounding spaces. Use a decimal point. Quote numbers with thousands separators, such as `"1,234.5"`. If the CSV has a `complete_summer` column, set it on every row. Use `TRUE` to include a row and `FALSE` to skip it.
 
-Malformed quotes or extra fields report the record's starting line. The zero-based `record_index` addresses retained maxima, and `record_csv_line` gives the one-based line in the source file. In CLI JSON, `status: "unavailable"` identifies a failed comparison and `status: "descriptive"` identifies a computed comparison with a fitted limit that excludes an observation used in either fit. Both report a reason. [Python API example](#python-api)
+If a CSV row has broken quotes or extra fields, the error gives the line where the row starts. In JSON, `record_csv_line` gives the starting line of the record peak's row, counting from 1. `record_index` gives its position among the peaks kept, counting from 0.
+
+A `status` of `unavailable` means the tool could not compute the comparison. With `descriptive`, the tool computed the comparison and at least one peak falls outside the range allowed by the fit that used it. Use the comparison and rank to describe how the fit behaved. Both statuses come with a reason. [Python API example](#python-api)
 
 ### Replay the simulations
 
@@ -67,11 +71,11 @@ The output begins with the two fitted levels and their reference ranks.
   Reference ranks: Gumbel 0.0660, largest GEV rank 0.9560 (tested shapes -0.45 to 0.45, descriptive only).
 ```
 
-Each run draws a fresh reference by default. Use `--json` to see its `reference_seed` and pass that value to `--seed` to replay the same reference with the same analysis settings. Large seeds are written as decimal strings so they survive JavaScript JSON parsing. The JSON labels fresh and replayed references in `reference_sampling`.
+By default, each run uses a fresh set of simulations. Use `--json` to find the `reference_seed`. Pass it to `--seed` with the same analysis settings to replay those simulations. The `reference_sampling` field shows whether the seed was fresh or fixed.
 
 ### Choose text or JSON
 
-The command prints the summary by default. Use `--json` if a script expects the former default JSON format. `--text` also selects the summary. A returned comparison exits with code 0, including comparisons with fit warnings. Invalid input or no computable comparison returns 2.
+The command prints a text summary. Add `--json` to get the full report in JSON for scripts. The command exits with code 0 when it returns a comparison, even with fit warnings. It exits with code 2 if the input is invalid or no comparison can be computed.
 
 ### See the default options
 
@@ -91,7 +95,7 @@ The default block is a calendar year. `--season-months START-END` selects inclus
 
 `--min-coverage` accepts a fraction greater than 0 and at most 1, and defaults to 1. At least four blocks must pass.
 
-The example treats the synthetic values as daily mean discharge in cubic feet per second and takes the highest daily mean in each February. Annual instantaneous peaks are a separate HYDAT series. The six February maxima illustrate the command and its units. [HYDAT technical documentation](https://www.canada.ca/en/environment-climate-change/services/climate-change/canadian-centre-climate-services/display-download/technical-documentation-hydrometric-archive.html)
+The example file contains synthetic daily mean discharge in cubic feet per second. The command takes the highest daily mean in each February that meets the coverage requirement. Annual instantaneous peaks are a separate HYDAT series. [HYDAT technical documentation](https://www.canada.ca/en/environment-climate-change/services/climate-change/canadian-centre-climate-services/display-download/technical-documentation-hydrometric-archive.html)
 
 ```sh
 record-leverage examples/daily-river-flow.csv --daily --column flow_cfs --season-months 2-2 --min-coverage 0.9 --period 50 --draws 999 --seed 17
@@ -246,7 +250,7 @@ Use `station_id`, `water_year`, `peak_date`, `peak_flow`, `flow_unit` and `quali
 
 ### Match a measurement grid
 
-For observations recorded on a known measurement grid, pass `--rounding-quantum`, `--reference-location` and `--reference-scale` together. The location and scale must be known or fixed by the null for the exchangeability argument. Data-fitted nuisance values give a descriptive sensitivity calculation. Set `--rounding-origin` if the grid starts at an offset from zero.
+If your readings are rounded to a known step, pass `--rounding-quantum`, `--reference-location` and `--reference-scale` together. Set `--rounding-origin` if the grid starts at an offset from zero. The rank test requires the location and scale specified in advance by the reference model. If you estimate those values from the same readings, use the rank as a sensitivity check.
 
 This example uses a grid of 0.1°C and zero offset. The reference location of 40°C and scale of 2°C are illustrative.
 
@@ -255,21 +259,23 @@ record-leverage validation/kamloops-summer-maxima.csv --period 50 --draws 999 --
   --rounding-quantum 0.1 --rounding-origin 0 --reference-location 40 --reference-scale 2
 ```
 
-The reference applies the same nearest-bin rule, with half-step ties to even. For the Gumbel rank in this mode, integer cross-products preserve ties between equivalent bin scores. [Exact Gumbel comparison](../paper/note.md) · [Rounding experiments](../validation/CALIBRATION_SCOPE.md)
+The simulations round to the nearest grid point, with halfway values going to the even-numbered step from the origin. See the [exact Gumbel comparison](../paper/note.md) and the [rounding experiments](../validation/CALIBRATION_SCOPE.md).
 
 ## Return-level diagnostic
 
 For ordered block maxima, estimate the Gumbel or GEV parameters by L-moments. Remove the largest value, breaking ties by input order, then fit again. The number shown in temperature units is the full-fit return level minus the withheld-fit return level. The calibrated diagnostic divides that signed shift by the full-fit scale. The return level for period `T` is the model quantile at `1 − 1/T`. [Formulas and derivation](../paper/note.md)
 
-In each stationary simulation, find that sample's own maximum and run the same two fits. At a fixed shape the statistic is invariant to location and positive scale changes. With a correct generating shape and a freshly drawn reference independent of the observation, the scores are exchangeable. Count ties in the upper tail and include the observation when computing the rank, `(1 + count(reference scores ≥ observed score)) / (B + 1)`. Unavailable simulated scores count conservatively in the upper tail. A comparison whose score is unavailable has no rank. The score remains defined when a fitted limit excludes an observation, and the CLI reports that comparison and its rank as descriptive. [Calibration proof and assumptions](../paper/note.md)
+The tool simulates series of the same length from reference models whose distributions stay the same over time. For each series, it fits the model with and without that series' own largest value and computes the same scaled change. The reference rank is `(1 + count(reference scores ≥ observed score)) / (B + 1)`, where `B` is the number of simulations. It counts ties and includes your series in both the numerator and denominator.
 
-The maximum rank over a prespecified shape grid controls the test over that finite null family. The preview also reports a Bonferroni rank for inspecting the prespecified return periods as a group. Midpoint simulations probe behavior between the grid points empirically. A result that is typical under a long-tailed reference can still be influential on the temperature scale. [Calibration and detection study](../validation/PERFORMANCE.md)
+Simulations without a score also count in the numerator. If your series has no score, the tool gives no rank. When a peak falls outside its fitted model's range, the tool labels the comparison and rank as descriptive. [Calibration proof and assumptions](../paper/note.md)
+
+A small rank means few simulations produced a scaled change as large as yours. For GEV, the tool simulates each preset tail shape and reports the largest rank. The guarantee applies at those individual shape values. A change that is common in the simulations can still matter in the original units. [Calibration and detection study](../validation/PERFORMANCE.md)
 
 ## Validation
 
 ### Kamloops case
 
-The case uses **70 complete summers** and includes the **47.3°C** record in the full fits. All values use the 2021 reference date. Changes use unrounded estimates. The nominal 95% bootstrap intervals for fitted levels and the paired ranges for shifts in new series use 6,399 draws for Gumbel and 1,599 for each likelihood row. Open `docs/index.html` from a checkout to explore the four fits offline. [Case HTML source](index.html) · [Case JSON](../validation/case.json) · [Source and complete-summer rules](../data/README.md)
+The case uses **70 complete summers** and includes the **47.3°C** record in the full fits. All values use the 2021 reference date. Changes use unrounded estimates. The nominal 95% bootstrap intervals for fitted levels and the paired ranges for shifts in new series use 6,399 draws for Gumbel and 1,599 for each likelihood row. Open `docs/index.html` from a checkout to explore the four fits offline. [Case HTML source](index.html), [case JSON](../validation/case.json) and [source and complete-summer rules](../data/README.md).
 
 | 50-year level, °C | All summers | Record withheld | Change | Full-fit interval | Simulated shift range |
 | --- | ---: | ---: | ---: | --- | --- |
@@ -282,19 +288,21 @@ The case uses **70 complete summers** and includes the **47.3°C** record in the
 
 The step model uses eight complete post-switch summers, seven after deletion. Treating the observed peaks from three incomplete summers as if they were the true maxima gives a **+2.839°C** shift. Those peaks are lower bounds on the missing seasonal maxima. [Station-source sensitivity](../validation/STRESS_SCOPE.md)
 
-Across the preset shape points the GEV L-moment reference ranks for the 50-year level range from 0.010% to 95.55%. The largest rank is 95.55%, above the nominal 5% threshold. The shift and ranks are descriptive because the full fit excludes the record. The largest rank occurs at shape +0.45, whose stationary log likelihood is 20.19 units below the best constrained fit. The strongest likelihood among the grid points occurs at −0.15, just 0.39 units below the best fit. The profile leaves the prespecified calibration grid intact. [Reference ranks, resolution and profile](../validation/case.json)
+Across the preset shape points the GEV L-moment reference ranks for the 50-year level range from 0.010% to 95.55%. The largest rank is 95.55%, above the nominal 5% threshold. The shift and ranks are descriptive because the full fit excludes the record. The largest rank occurs at shape +0.45, whose stationary log likelihood is 20.19 units below the best constrained fit. The strongest likelihood among the grid points occurs at −0.15, just 0.39 units below the best fit. [Reference ranks, resolution and profile](../validation/case.json)
 
 ### Numerical and simulation checks
 
-- With matched references, stationary false-alert rates stayed near the nominal level, and the default shape grid gave no alerts for the tested short-tailed shocks. [Simulation study](../validation/PERFORMANCE.md) · [Endpoint experiments](../validation/STRESS_SCOPE.md)
-- The case fits agree with an independent L-moment implementation. [Independent comparison table](../validation/independent-lmom.csv) · [Core tests](../tests/test_core.py)
-- Follow-up studies check reference reuse, tail shape, rounding and interval coverage. [Reference reuse](../validation/REVIEW_STUDY.md) · [Tail shape and rounding](../validation/CALIBRATION_SCOPE.md) · [L-moment intervals](../validation/INTERVAL_STUDY.md) · [Likelihood intervals](../validation/MLE_INTERVAL_STUDY.md)
-- The external check applies the diagnostic to two other stations. [External results](../validation/EXTERNAL_CHECK.md) · [Prespecified plan](../validation/EXTERNAL_PLAN.md)
+- With matched references, stationary false-alert rates stayed near the nominal level, and the default shape grid gave no alerts for the tested short-tailed shocks. [Simulation study](../validation/PERFORMANCE.md) and [endpoint experiments](../validation/STRESS_SCOPE.md).
+- The case fits agree with an independent L-moment implementation. [Independent comparison table](../validation/independent-lmom.csv) and [core tests](../tests/test_core.py).
+- Follow-up studies check [reference reuse](../validation/REVIEW_STUDY.md), [tail shape and rounding](../validation/CALIBRATION_SCOPE.md), and coverage for [L-moment intervals](../validation/INTERVAL_STUDY.md) and [likelihood intervals](../validation/MLE_INTERVAL_STUDY.md).
+- The external check applies the diagnostic to two other stations. [External results](../validation/EXTERNAL_CHECK.md) and [prespecified plan](../validation/EXTERNAL_PLAN.md).
 - Run `make browser` to check the case page's period picker, displayed values, fit warnings and narrow-screen table scrolling. [Reproduction index](../validation/README.md)
 
 ## Limitations
 
-The exact rank argument averages jointly over the sample and independent reference generation for a fixed window, statistic and on-grid generating shape. Reusing one fixed reference can change the conditional false-alert rate. Searching stations, changing the window after seeing the data, rounding, warming and serial dependence can also change calibration. The main case and two external series describe historical shifts. Power is evaluated in simulations with specified perturbations. Forecasting hazards and attributing changes require separate designs. [Study and stress tests](../validation/PERFORMANCE.md) · [Fixed-reference and rounding checks](../validation/REVIEW_STUDY.md) · [External check](../validation/EXTERNAL_CHECK.md)
+The test controls false alerts under a few conditions. Choose the station, time window and return periods in advance. The peaks must be independent and follow the same Gumbel or GEV distribution over time. For GEV, the true tail shape must be one of the tested shapes. The guarantee applies when the tool draws fresh simulations independently of the observed peaks.
+
+Reusing a fixed set of simulations can change how often small ranks occur. So can searching across stations, changing the window after seeing the data, rounding readings, warming and year-to-year dependence. The main case and two external series describe historical shifts. The simulations measure how often the test flags the specific changes they impose. Forecasting hazards and attributing changes require separate study designs. [Study and stress tests](../validation/PERFORMANCE.md), [fixed-reference and rounding checks](../validation/REVIEW_STUDY.md) and [external check](../validation/EXTERNAL_CHECK.md).
 
 ## Reproduction
 
@@ -316,7 +324,7 @@ for row in report["periods"][0]["models"]:
     print(row["label"], row["delta"], row["support_ok"])
 ```
 
-`fit_lmom` and `fit_mle` return a fit with `return_level`, `upper_endpoint` and `support_contains` methods. The optional numeric time coordinate in `fit_mle` adds a linear location term. The default return level is at time zero. The likelihood optimizer bounds the shape, compares converged starts including any supplied warm start, and checks the support in standardized coordinates. The public `analyze` call uses the L-moment diagnostic and takes explicit periods, shape points, draws and seed. [Technical note](../paper/note.md)
+`fit_lmom` and `fit_mle` return a fit with `return_level`, `upper_endpoint` and `support_contains` methods. The optional numeric time coordinate in `fit_mle` adds a linear location term. The default return level is at time zero. The `analyze` function uses the L-moment diagnostic and takes explicit periods, shape points, draws and seed. [Technical note](../paper/note.md)
 
 To match a prespecified measurement grid, pass `measurement=RoundedReference(quantum, location, scale, origin)` to `analyze`. Import `RoundedReference` from `record_leverage`. [Rank and rounding assumptions](../paper/note.md)
 
@@ -329,6 +337,6 @@ print(report["periods"][0]["demonstration"])
 
 ## Related work
 
-Extreme-value libraries already fit tails and provide intervals for return levels. Work on event-triggered analysis studies changes when extreme events are included and how to model the selection. Record Leverage packages a narrower diagnostic, the selection-matched, full-scale-normalized deletion shift for a fixed sample. For a fitted Gumbel, its upper-tail rank at the displayed periods equals the rank of the standardized maximum. Re-estimating the GEV shape lets the shift respond to the rest of the tail as well as to record height. The study compares the two diagnostics at the same nominal alert level. [L-moment reference implementation](https://github.com/OpenHydrology/lmoments3) · [Short observational records](https://www.research-collection.ethz.ch/server/api/core/bitstreams/21d5a9ca-0aad-471a-8a45-8a0d9a763325/content) · [Event selection](https://doi.org/10.1016/j.wace.2023.100584) · [Maximum-based goodness of fit](https://hess.copernicus.org/articles/14/1909/2010/)
+Extreme-value libraries already fit tails and provide intervals for return levels. Work on event-triggered analysis studies changes when extreme events are included and how to model the selection. Record Leverage measures how far the fitted level moves when you remove the record. It divides the signed change by the scale of the fit with the record and compares it with simulations that each remove their own largest value. For a fitted Gumbel, its upper-tail rank at the displayed periods equals the rank of the standardized maximum. Re-estimating the GEV shape lets the shift respond to the rest of the tail as well as to record height. The study compares the two diagnostics at the same nominal alert level. [L-moment reference implementation](https://github.com/OpenHydrology/lmoments3), [short observational records](https://www.research-collection.ethz.ch/server/api/core/bitstreams/21d5a9ca-0aad-471a-8a45-8a0d9a763325/content), [event selection](https://doi.org/10.1016/j.wace.2023.100584) and [maximum-based goodness of fit](https://hess.copernicus.org/articles/14/1909/2010/).
 
 Prior work also evaluated tail-quantile bias and error after removing the largest heavy-tailed observation. Here the paired shift itself is the statistic, and simulating the deletion rule supplies its reference rank. [Heavy-tail quantile study citation and DOI](https://api.crossref.org/works/10.1623/hysj.53.2.367)
