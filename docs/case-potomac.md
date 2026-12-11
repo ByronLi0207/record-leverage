@@ -147,3 +147,29 @@ For your own review, set `snapshot` to the saved discharge CSV and keep that fil
 The example keeps 101 peaks and logs two qualifier exclusions. Water years after 2025 stay outside
 the review. Both screened files give the original CSV line. Each handoff gives 12 fits and the
 two exclusions.
+
+## Screen a fixed water-year window
+
+Use `--from-water-year` and `--through-water-year` to compare bridge reference gauges over a shared, inclusive window. The bounds apply before qualifier screening, and `--include-source-lines` preserves line numbers from the original snapshot in both files.
+
+```sh
+snapshot=examples/synthetic-usgs-signoff-export.csv
+out=.work/bridge-review
+mkdir -p "$out"
+
+python3 examples/screen-usgs-peaks.py "$snapshot" --from-water-year 1996 --through-water-year 2025 \
+  --exclude-qualifier HISTORIC --exclude-qualifier MAXDAILYMEAN --include-source-lines \
+  --analysis-csv "$out/bridge-peaks.csv" --exclusions-csv "$out/bridge-exclusions.csv"
+
+record-leverage "$out/bridge-peaks.csv" --exclusions-csv "$out/bridge-exclusions.csv" \
+  --source 'Synthetic bridge reference gauges, water years 1996-2025' \
+  --snapshot "$snapshot" --model gumbel --period 100 --min-change-pct 10 \
+  --review-list "$out/bridge-review.md"
+```
+
+```text
+Kept 172 peaks and excluded 6.
+Wrote analysis to .work/bridge-review/bridge-peaks.csv and exclusions to .work/bridge-review/bridge-exclusions.csv.
+4 of 6 screened stations meet the 10% review threshold (Gumbel, 100 years). Largest change is +29.6813% at USGS-SIGNOFF-003.
+Wrote 4 review rows to .work/bridge-review/bridge-review.md.
+```

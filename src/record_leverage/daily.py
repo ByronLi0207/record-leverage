@@ -28,7 +28,7 @@ class DailyBlock:
 
 def read_daily_blocks(
     path: Path, date_column: str, value_column: str, season_months: tuple[int, int], min_coverage: float,
-    *, date_format: str = "iso", missing_value: str | None = None,
+    *, date_format: str = "iso", missing_value: str | None = None, decimal_comma: bool = False,
 ) -> list[DailyBlock]:
     """Use full calendar denominators and label each block by its ending year."""
     start, end = season_months
@@ -44,7 +44,8 @@ def read_daily_blocks(
     counts: Counter[int] = Counter()
     peaks: dict[int, DailyPeak] = {}
     with path.open(newline="", encoding="utf-8-sig") as stream:
-        records = (item for item in _csv_records(stream) if any(cell.strip() for cell in item[1]))
+        delimiter = ";" if decimal_comma else ","
+        records = (item for item in _csv_records(stream, delimiter=delimiter) if any(cell.strip() for cell in item[1]))
         header_line, header = next(records, (1, []))
         positions: dict[str, int] = {}
         for index, name in enumerate(header):
@@ -63,6 +64,9 @@ def read_daily_blocks(
 
         for line, row in records:
             if len(row) > len(header):
+                if decimal_comma:
+                    raise ValueError(f"CSV line {line}, column {len(header) + 1}: unexpected field. "
+                                     "Remove extra fields or quote semicolons within text fields.")
                 raise ValueError(f"CSV line {line}, column {len(header) + 1}: unexpected field; quote thousands separators")
             for name, index in ((date_column, date_index), (value_column, value_index)):
                 if index >= len(row):
@@ -89,7 +93,7 @@ def read_daily_blocks(
             if not cell or cell == missing_value:
                 continue
             try:
-                value = _csv_number(cell, line, value_column)
+                value = _csv_number(cell, line, value_column, decimal_comma=decimal_comma)
             except ValueError as error:
                 raise ValueError(f"{path}: {error}") from error
             year = day.year + year_offsets[day.month]

@@ -103,6 +103,98 @@ def test_handoff_markdown_is_ready_to_paste(tmp_path, capsys, handoff_args):
     assert "19 draws per shape" in report and "-0.2 0.1" in report and "Fixed seed 17." in report
 
 
+@pytest.mark.parametrize("suffix", ["md", "csv"])
+def test_annual_handoff_keeps_blank_peak_row_locations(tmp_path, handoff_args, suffix):
+    source = Path(handoff_args[0])
+    original = source.read_text(encoding="utf-8-sig")
+    source.write_text(original + "0009,2025,,\n", encoding="utf-8")
+    target = tmp_path / f"review.{suffix}"
+
+    assert main([*handoff_args, "--drop-missing", "--handoff", str(target)]) == 0
+    if suffix == "md":
+        report = target.read_text(encoding="utf-8")
+        assert "Skipped 1 blank peak with `--drop-missing`." in report
+        assert "- CSV line 9, station 0009, year 2025." in report
+    else:
+        with target.open(newline="", encoding="utf-8-sig") as stream:
+            row = next(csv.DictReader(stream))
+        assert row["Peaks used"] == "5" and row["Last year"] == "2024"
+        assert json.loads(row["Replay settings"])["Dropped blank peaks"] == [
+            {"csv_line": 9, "station": "0009", "year": 2025},
+        ]
+
+
+def test_annual_handoff_keeps_blank_peak_locations_from_decimal_comma_export(tmp_path):
+    source = tmp_path / "bank-peaks.csv"
+    station = "Bank É-01 [East](bay) | **A**"
+    source.write_bytes((
+        "Peak demand – MW;Bank ID;Year;maximum_c;Max 24h Rain (mm)\r\n"
+        f'1,2;"{station}";2020;99;999\r\n'
+        f'1,3;"{station}";2021;99;999\r\n'
+        f'1,1;"{station}";2022;99;999\r\n'
+        f'1,5;"{station}";2023;99;999\r\n'
+        f';"{station}";2019;99;999\r\n'
+        ";;2024;99;999\r\n"
+        f';"{station}";;99;999\r\n'
+    ).encode("utf-8-sig"))
+    args = [str(source), "--decimal-comma", "--column", "Peak demand – MW", "--station-column", "Bank ID",
+            "--year-column", "Year", "--drop-missing", "--period", "10", "--draws", "9", "--seed", "17",
+            "--units", "MW", "--source", "Synthetic bank peaks"]
+    markdown, spreadsheet = tmp_path / "weekly.md", tmp_path / "weekly.csv"
+
+    assert main([*args, "--handoff", str(markdown)]) == 0
+    report = markdown.read_text(encoding="utf-8")
+    escaped_station = r"Bank É-01 \[East\](bay) \| \*\*A\*\*"
+    assert f"- CSV line 6, station {escaped_station}, year 2019." in report
+    assert "- CSV line 7, year 2024." in report
+    assert f"- CSV line 8, station {escaped_station}." in report
+
+    assert main([*args, "--handoff", str(spreadsheet)]) == 0
+    with spreadsheet.open(newline="", encoding="utf-8-sig") as stream:
+        row = next(csv.DictReader(stream))
+    assert row["Record"] == "1.5" and row["Peaks used"] == "4"
+    assert json.loads(row["Replay settings"])["Dropped blank peaks"] == [
+        {"csv_line": 6, "station": station, "year": 2019},
+        {"csv_line": 7, "year": 2024},
+        {"csv_line": 8, "station": station},
+    ]
+
+
+def test_annual_handoff_distinguishes_zero_dropped_blank_peaks_from_no_flag(tmp_path, handoff_args):
+    source = Path(handoff_args[0])
+    original = source.read_text(encoding="utf-8-sig")
+    lines = original.splitlines()
+    populated_rows = [lines[1] + ",complete_summer", *(line + ",TRUE" for line in lines[2:] if line)]
+    source.write_text("\n".join([*populated_rows, "0009,2025,,,FALSE", ""]), encoding="utf-8")
+    markdown, spreadsheet = tmp_path / "weekly.md", tmp_path / "weekly.csv"
+
+    assert main([*handoff_args, "--drop-missing", "--handoff", str(markdown)]) == 0
+    assert "Skipped 0 blank peaks with `--drop-missing`." in markdown.read_text(encoding="utf-8")
+
+    assert main([*handoff_args, "--drop-missing", "--handoff", str(spreadsheet)]) == 0
+    with spreadsheet.open(newline="", encoding="utf-8-sig") as stream:
+        row = next(csv.DictReader(stream))
+    assert json.loads(row["Replay settings"])["Dropped blank peaks"] == []
+    assert row["Peaks used"] == "5"
+
+    assert main([*handoff_args, "--handoff", str(spreadsheet)]) == 0
+    with spreadsheet.open(newline="", encoding="utf-8-sig") as stream:
+        row = next(csv.DictReader(stream))
+    assert "Dropped blank peaks" not in json.loads(row["Replay settings"])
+
+
+def test_annual_handoff_only_blank_peak_keeps_existing_report(tmp_path, capsys):
+    source = tmp_path / "one-bank-year.csv"
+    source.write_text("maximum_c,year\n,2025\n", encoding="utf-8-sig")
+    target = tmp_path / "weekly.md"
+    target.write_bytes(b"Previous report\r\n")
+
+    assert main([str(source), "--year-column", "year", "--drop-missing", "--units", "MW",
+                 "--source", "Synthetic bank peak", "--handoff", str(target)]) == 2
+    assert "CSV line 2, column 'maximum_c': no retained peaks" in capsys.readouterr().err
+    assert target.read_bytes() == b"Previous report\r\n"
+
+
 def test_handoff_date_error_names_original_line_and_keeps_previous_file(tmp_path, capsys, handoff_args):
     source = Path(handoff_args[0])
     source.write_text(source.read_text(encoding="utf-8-sig").replace("5/4/2018", "2/29/2018"),

@@ -31,6 +31,72 @@ def test_daily_audit_reads_mdy_dates_from_mapped_source_columns(tmp_path, capsys
     assert "column 'day': expected a date in YYYY-MM-DD format" in capsys.readouterr().err
 
 
+def test_daily_decimal_comma_export_can_be_replayed_from_the_handoff(tmp_path, capsys):
+    source = tmp_path / "waves.csv"
+    source.write_text(
+        "Date;VHM0 (m);QC\n2019-02-01;3,14;Checked\n2020-02-01;3,61;Checked\n"
+        "2021-02-01;4,55;Checked\n2022-02-01;8,33;Checked\n",
+        encoding="utf-8",
+    )
+    args = [str(source), "--daily", "--decimal-comma", "--date-column", "Date", "--column", "VHM0 (m)",
+            "--season-months", "2-2", "--min-coverage", "0.03", "--period", "20", "--draws", "19",
+            "--seed", "17", "--units", "m", "--source", "Wave log"]
+    markdown = tmp_path / "weekly.md"
+    assert main([*args, "--handoff", str(markdown), "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["input_format"] == "semicolon-decimal-comma"
+    assert (report["record_value"], report["record_date"], report["record_csv_line"]) == (8.33, "2022-02-01", 5)
+    assert "Use `--decimal-comma` to replay the semicolon-delimited input." in markdown.read_text(encoding="utf-8")
+
+
+def test_daily_decimal_comma_preserves_column_mapping_and_source_lines(tmp_path, capsys):
+    source = tmp_path / "waves.csv"
+    source.write_bytes(
+        ('\r\nDate;Local Date;value;Wave height – m;Note\r\n'
+         '2019-02-01;2019-01-01;1,234;18,500;"Buoy 02 – checked; details\r\nat berth"\r\n'
+         '2020-02-01;2020-01-01;;20,500;Empty\r\n'
+         '2020-02-02;2020-01-02;ND;24,000;Gap\r\n'
+         '2020-02-03;2020-01-03;2,345;30,125;Checked\r\n'
+         '2021-02-01;2021-01-01;3,456;21,250;Checked\r\n'
+         '2022-02-01;2022-01-01;6,789;45,125;Checked\r\n').encode("utf-8-sig")
+    )
+    args = [str(source), "--daily", "--decimal-comma", "--season-months", "2-2", "--min-coverage", "0.03",
+            "--missing-value", "ND", "--period", "20", "--draws", "19", "--seed", "17", "--json"]
+    target = tmp_path / "weekly.csv"
+
+    assert main([*args, "--handoff", str(target), "--units", "m", "--source", "Wave log"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert [(block["observed_days"], block["maximum"], block["maximum_csv_line"])
+            for block in report["daily"]["blocks"]] == [
+        (1, 1.234, 3), (1, 2.345, 7), (1, 3.456, 8), (1, 6.789, 9),
+    ]
+    with target.open(newline="", encoding="utf-8-sig") as stream:
+        settings = json.loads(next(csv.DictReader(stream))["Replay settings"])
+    assert settings["Input CSV format"] == "semicolon-decimal-comma"
+    assert (settings["Date column"], settings["Peak column"]) == ("date", "value")
+    assert settings["Daily blocks"]["missing_value"] == "ND"
+
+    assert main([*args, "--column", "Wave height – m"]) == 0
+    mapped = json.loads(capsys.readouterr().out)
+    assert (mapped["record_value"], mapped["record_date"], mapped["record_csv_line"]) == (45.125, "2022-02-01", 9)
+
+
+@pytest.mark.parametrize(("content", "diagnostic"), [
+    ("date;value\n2024-02-01;1.234,5\n", "expected a number with a decimal comma"),
+    ("date;value\n2024-02-01;9007199254740993,0\n", "'9007199254740993,0' cannot be represented exactly"),
+    ("date;value\n2024-02-01;0,1e-324\n", "'0,1e-324' is too small"),
+    ("date;value\n2024-02-01;2,5;extra\n", "line 2, column 3: unexpected field"),
+    ("Date;date;value\n2024-02-01;2024-02-02;2,5\n", "duplicate header 'date'"),
+    ("date;local value\n2024-02-01;2,5\n", "column 'value': required header is missing"),
+    ("date;value\n2024-02-01;2,5\n", "retained 1 of 1 blocks"),
+])
+def test_daily_decimal_comma_guards_input_errors(tmp_path, capsys, content, diagnostic):
+    source = tmp_path / "invalid.csv"
+    source.write_text(content, encoding="utf-8")
+    assert main([str(source), "--daily", "--decimal-comma", "--season-months", "2-2", "--min-coverage", "0.03"]) == 2
+    assert diagnostic in capsys.readouterr().err
+
+
 def test_daily_missing_value_changes_coverage_and_is_replayable(tmp_path, capsys):
     source = tmp_path / "airport.csv"
     source.write_text(

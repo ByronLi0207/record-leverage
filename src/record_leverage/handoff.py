@@ -22,6 +22,7 @@ _COLUMNS = (
 )
 _MAPPING_COLUMNS = ("Peak column", "Station column", "Year column", "Date column")
 _STATUS = {"ok": "OK", "descriptive": "Descriptive only", "unavailable": "Unavailable"}
+_MD_INLINE_ESCAPES = str.maketrans({marker: f"\\{marker}" for marker in "`*_~[]"})
 _SCREENED_COLUMNS = (
     "Row type", "Station", "Return period", "Model", "With record", "Without record",
     "Change", "Change (%)", "Units", "Fit status", "Fit note", "Reference rank", "Data source", "Input file",
@@ -159,6 +160,18 @@ def _write_markdown(
         print(f"- {_md_cell(row['Station'])} has {row['Peaks used']} peaks{span}. "
               f"Record {_md_cell(row['Record'])}{year}{stamp}, CSV line {row['Record CSV line']}.{qualifier}{gaps}{seed}",
               file=stream)
+    if "Dropped blank peaks" in settings:
+        dropped = settings["Dropped blank peaks"]
+        label = "peak" if len(dropped) == 1 else "peaks"
+        print(f"\nSkipped {len(dropped)} blank {label} with `--drop-missing`.\n", file=stream)
+        for row in dropped:
+            location = [f"CSV line {row['csv_line']}"]
+            if "station" in row:
+                station = _md_cell(row["station"]).translate(_MD_INLINE_ESCAPES)
+                location.append(f"station {station}")
+            if "year" in row:
+                location.append(f"year {row['year']}")
+            print(f"- {', '.join(location)}.", file=stream)
     if daily_blocks:
         print(f"\nDaily coverage: {first['Peaks used']} of {len(daily_blocks)} blocks retained.", file=stream)
         for block in daily_blocks:
@@ -238,7 +251,7 @@ def write_handoff(
     path: Path, source: Path, reports: Sequence[dict], *, units: str, data_source: str,
     peak_column: str, station_column: str | None, year_column: str | None, date_column: str | None,
     exclusion_log: Path | None = None, exclusions: Sequence[ExcludedPeak] = (),
-    decimal_comma: bool = False,
+    decimal_comma: bool = False, dropped_missing: Sequence[dict[str, int | str]] | None = None,
 ) -> tuple[int, str]:
     """Write a handoff and return the row count and a short conclusion."""
     if path.is_symlink():
@@ -264,6 +277,8 @@ def write_handoff(
     })
     if decimal_comma:
         settings["Input CSV format"] = "semicolon-decimal-comma"
+    if dropped_missing is not None:
+        settings["Dropped blank peaks"] = list(dropped_missing)
     daily = first.get("daily", {})
     if daily:
         daily_keys = ("season_months", "min_coverage", "date_format", "missing_value")

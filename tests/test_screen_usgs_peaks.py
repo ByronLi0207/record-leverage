@@ -167,6 +167,94 @@ def test_water_year_cutoff_and_original_lines_survive_screening(tmp_path):
             for row in rows(exclusions)] == [("2024", "6", "Excluded qualifier: HISTORIC")]
 
 
+def test_water_year_window_keeps_endpoints_and_original_source_lines(tmp_path):
+    source = tmp_path / "raw.csv"
+    source.write_text(
+        "monitoring_location_id,parameter_code,water_year,time,value,unit_of_measure,qualifier\n"
+        "DEMO-0001,00060,2026,2025-10-02,2400,ft^3/s,MAXDAILYMEAN\n"
+        "DEMO-0001,00060,1995,1995-04-03,2000,ft^3/s,HISTORIC\n"
+        "DEMO-0001,00060,2025,2024-11-05,1800,ft^3/s,\n"
+        "DEMO-0001,00060,1996,1996-03-02,1300,ft^3/s,\n"
+        "DEMO-0001,00060,2024,2024-03-04,1700,ft^3/s,MAXDAILYMEAN\n",
+        encoding="utf-8",
+    )
+    analysis = tmp_path / "peaks.csv"
+    exclusions = tmp_path / "screening-log.csv"
+    run = screen(source, analysis, exclusions, "MAXDAILYMEAN", "HISTORIC", options=(
+        "--from-water-year", "1996", "--through-water-year", "2025", "--include-source-lines",
+    ))
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.splitlines()[0] == "Kept 2 peaks and excluded 1."
+    assert [(row["water_year"], row["source_line"]) for row in rows(analysis)] == [
+        ("1996", "5"), ("2025", "4"),
+    ]
+    assert [(row["water_year"], row["source_line"], row["exclusion_reason"])
+            for row in rows(exclusions)] == [("2024", "6", "Excluded qualifier: MAXDAILYMEAN")]
+
+
+@pytest.mark.parametrize(("end_options", "expected_years"), [
+    (("--through-water-year", "2025"), ["2025"]),
+    ((), ["2025", "2026"]),
+])
+def test_water_year_window_preserves_bom_crlf_and_raw_record_line(tmp_path, end_options, expected_years):
+    source = tmp_path / "raw.csv"
+    source.write_bytes(
+        ("\r\nmonitoring_location_id,parameter_code,water_year,time,value,unit_of_measure,qualifier\r\n"
+         '00004-\u00e9,00060,2024,2024-02-03,900,ft^3/s,"ESTIMATED,\r\nMAXDAILYMEAN"\r\n'
+         '00004-\u00e9,00060,2025,2024-10-20,"1,250.5",ft^3/s,\r\n'
+         "00004-\u00e9,00060,2026,2026-04-01,1500,ft^3/s,\r\n").encode("utf-8-sig")
+    )
+    analysis = tmp_path / "peaks.csv"
+    exclusions = tmp_path / "screening-log.csv"
+    run = screen(source, analysis, exclusions, "MAXDAILYMEAN", options=(
+        "--from-water-year", "2025", "--include-source-lines", *end_options,
+    ))
+    assert run.returncode == 0, run.stderr
+    retained = rows(analysis)
+    assert [row["water_year"] for row in retained] == expected_years
+    peak = retained[0]
+    assert (peak["station_id"], peak["peak_date"], peak["peak_flow"], peak["source_line"]) == (
+        "00004-\u00e9", "2024-10-20", "1,250.5", "5",
+    )
+    assert rows(exclusions) == []
+
+
+@pytest.mark.parametrize("year", ["", '"2,025"'])
+def test_water_year_window_rejects_blank_or_grouped_year_cell(tmp_path, year):
+    source = tmp_path / "raw.csv"
+    source.write_text(
+        "monitoring_location_id,parameter_code,water_year,time,value,unit_of_measure,qualifier\n"
+        f"DEMO-0001,00060,{year},2025-04-01,1800,ft^3/s,\n",
+        encoding="utf-8",
+    )
+    analysis = tmp_path / "peaks.csv"
+    exclusions = tmp_path / "screening-log.csv"
+    analysis.write_bytes(b"previous peaks\n")
+    exclusions.write_bytes(b"previous exclusions\n")
+    run = screen(source, analysis, exclusions, "MAXDAILYMEAN", options=("--from-water-year", "1996"))
+    assert run.returncode == 2
+    assert "line 2, column 'water_year': enter a year such as 2019" in run.stderr
+    assert analysis.read_bytes() == b"previous peaks\n"
+    assert exclusions.read_bytes() == b"previous exclusions\n"
+
+
+@pytest.mark.parametrize(("options", "message"), [
+    (("--from-water-year", "0"), "--from-water-year must be a year from 1 to 9999"),
+    (("--from-water-year", "10000"), "--from-water-year must be a year from 1 to 9999"),
+    (("--from-water-year", "2026", "--through-water-year", "2025"),
+     "--from-water-year must be no later than --through-water-year"),
+])
+def test_water_year_window_rejects_invalid_options_without_writing(tmp_path, options, message):
+    source = EXAMPLES / "synthetic-usgs-peaks.csv"
+    analysis = tmp_path / "peaks.csv"
+    exclusions = tmp_path / "screening-log.csv"
+    run = screen(source, analysis, exclusions, "MAXDAILYMEAN", options=options)
+    assert run.returncode == 2
+    assert message in run.stderr
+    assert not analysis.exists()
+    assert not exclusions.exists()
+
+
 def test_rejects_out_of_range_cutoff(tmp_path):
     analysis = tmp_path / "peaks.csv"
     exclusions = tmp_path / "screening-log.csv"

@@ -159,6 +159,19 @@ See docs/results.md for how to read the ranks.
 
 JSON includes daily coverage counts for each block and the date and CSV line of each retained peak. Ties within a block use the earliest date.
 
+Use `--daily --decimal-comma` to read a semicolon-delimited daily export with ungrouped values such as `10,94`. This synthetic wave log tracks daily maximum significant wave height in meters, and the handoff preserves the input format for replay.
+
+```sh
+record-leverage examples/winter-wave-daily.csv --daily --decimal-comma --date-column Date --column 'VHM0 (m)' \
+  --season-months 12-2 --min-coverage 0.95 --period 20 --draws 9999 --seed 17 --units m \
+  --source 'Synthetic offshore wind wave log' --handoff winter-weekly.md
+```
+
+```text
+Largest percent change by magnitude is +25.4865% at winter-wave-daily.csv (GEV, 20 years).
+Wrote 2 handoff rows to winter-weekly.md.
+```
+
 If a daily export uses a missing marker, pass `--missing-value` to count matching cells as unobserved days. Matching uses the cell text after trimming surrounding spaces, and the marker is recorded for replay.
 
 ```sh
@@ -261,6 +274,22 @@ Use `--handoff review.csv` in the same command to keep the raw changes and recor
 Map the annual peak date column to accept `YYYY-MM-DD`, `M/D/YYYY` (month first), or `YYYY/M/D` in this handoff. The report writes dates as `YYYY-MM-DD`. Headers ignore case and surrounding spaces. Leave empty lines between rows if needed and quote grouped numbers such as `"1,250.5"`.
 
 Change (%) divides the signed change by the level without the record, then multiplies by 100. A zero baseline leaves the percent blank in CSV and shows a dash in Markdown. Replay the same input with the listed periods and settings. If each station has a fresh seed, replay stations separately using their recorded seeds.
+
+With `--drop-missing`, the Markdown handoff lists skipped blank peaks by source CSV line, with the station and year when present. For a handoff CSV without a screening log, find these locations under **Dropped blank peaks** in **Replay settings**.
+
+```sh
+record-leverage examples/substation-bank-peaks.csv --column 'Peak Demand (MW)' --station-column 'Bank ID' \
+  --year-column Year --date-column 'Peak Date' --period 10 --draws 9999 --seed 17 \
+  --units MW --source 'Synthetic substation bank annual peak demand' --drop-missing --handoff bank-weekly.md
+```
+
+```markdown
+Skipped 3 blank peaks with `--drop-missing`.
+
+- CSV line 2, station 0007, year 2013.
+- CSV line 14, station 0007, year 2025.
+- CSV line 21, station 0011, year 2019.
+```
 
 ### Include qualifiers and screening exclusions
 

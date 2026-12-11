@@ -11,7 +11,7 @@ SOURCE_FIELDS = ("monitoring_location_id", "water_year", "time", "value", "unit_
 ANALYSIS_FIELDS = ("station_id", "water_year", "peak_date", "peak_flow", "flow_unit", "qualifiers")
 
 
-def screened_rows(reader, exclude, through_water_year):
+def screened_rows(reader, exclude, through_water_year, *, from_water_year=None):
     header = next((row for row in reader if any(cell.strip() for cell in row)), [])
     names = [name.strip().casefold() for name in header]
     for name in (*SOURCE_FIELDS, "parameter_code"):
@@ -19,6 +19,8 @@ def screened_rows(reader, exclude, through_water_year):
             raise ValueError(f"line {reader.line_num or 1}, column {name!r}: keep one copy of this USGS header")
     fields = [names.index(name) for name in SOURCE_FIELDS]
     parameter = names.index("parameter_code")
+    first_year = from_water_year if from_water_year is not None else 1
+    last_year = through_water_year if through_water_year is not None else 9999
     kept, excluded = [], []
     line = reader.line_num + 1
     for row in reader:
@@ -34,7 +36,7 @@ def screened_rows(reader, exclude, through_water_year):
         year = values[1].strip()
         if not (year.isascii() and year.isdecimal() and 1 <= len(year) <= 4 and int(year) > 0):
             raise ValueError(f"line {record_line}, column 'water_year': enter a year such as 2019")
-        if through_water_year is not None and int(year) > through_water_year:
+        if not first_year <= int(year) <= last_year:
             continue
         codes = {code.strip().upper() for code in values[-1].split(",")}
         matched = sorted(codes & exclude)
@@ -78,6 +80,8 @@ def main():
                             help="Drop rows with this USGS qualifier. Repeat to add codes.")
     qualifiers.add_argument("--keep-all-qualifiers", action="store_true",
                             help="Keep rows regardless of qualifier, with a header-only exclusions CSV.")
+    parser.add_argument("--from-water-year", type=int, metavar="YEAR",
+                        help="Keep only water years from YEAR onward before screening qualifiers.")
     parser.add_argument("--through-water-year", type=int, metavar="YEAR",
                         help="Keep only water years up to and including YEAR before screening qualifiers.")
     parser.add_argument("--include-source-lines", action="store_true",
@@ -85,8 +89,13 @@ def main():
     parser.add_argument("--analysis-csv", type=Path, required=True)
     parser.add_argument("--exclusions-csv", type=Path, required=True)
     args = parser.parse_args()
-    if args.through_water_year is not None and not 1 <= args.through_water_year <= 9999:
-        parser.error("--through-water-year must be a year from 1 to 9999, such as 2025.")
+    for option, year in (("--from-water-year", args.from_water_year),
+                         ("--through-water-year", args.through_water_year)):
+        if year is not None and not 1 <= year <= 9999:
+            parser.error(f"{option} must be a year from 1 to 9999, such as 2025.")
+    if (args.from_water_year is not None and args.through_water_year is not None
+            and args.from_water_year > args.through_water_year):
+        parser.error("--from-water-year must be no later than --through-water-year.")
     exclude = {code.strip().upper() for code in (args.exclude_qualifier or ())}
     if any(not code or "," in code for code in exclude):
         parser.error("Enter one code per --exclude-qualifier, such as MAXDAILYMEAN.")
@@ -102,7 +111,9 @@ def main():
         with args.input.open(encoding="utf-8-sig", newline="") as source:
             reader = csv.reader(source, strict=True)
             try:
-                kept, excluded = screened_rows(reader, exclude, args.through_water_year)
+                kept, excluded = screened_rows(
+                    reader, exclude, args.through_water_year, from_water_year=args.from_water_year,
+                )
             except csv.Error as error:
                 raise ValueError(f"line {reader.line_num}: {error}. Check CSV quotes and commas.") from error
         write_outputs(*outputs, kept, excluded, include_source_lines=args.include_source_lines)

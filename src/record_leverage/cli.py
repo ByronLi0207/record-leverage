@@ -247,7 +247,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("csv", type=Path, help="CSV with ordered block maxima, or daily readings with --daily")
     parser.add_argument("--column", help="numeric column name (default: maximum_c, or value with --daily)")
     parser.add_argument("--decimal-comma", action="store_true",
-                        help="read block maxima from a semicolon-delimited CSV with decimal commas")
+                        help="read a semicolon-delimited CSV with decimal commas")
     parser.add_argument("--drop-missing", action="store_true", help="skip and list blank block maxima in the CSV")
     parser.add_argument("--period", type=float, action="append", help="return period (repeatable)")
     file_output = parser.add_mutually_exclusive_group()
@@ -309,8 +309,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             missing_value = missing_value.strip()
             if not missing_value:
                 raise ValueError("--missing-value requires a nonblank marker. Blank readings already count as missing.")
-        if args.decimal_comma and args.daily:
-            raise ValueError("--decimal-comma requires a CSV of block maxima.")
         report_file = args.handoff
         units = (args.units or "").strip()
         data_source = (args.source or "").strip()
@@ -402,7 +400,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             season_months = args.season_months or (1, 12)
             min_coverage = args.min_coverage if args.min_coverage is not None else 1.0
             blocks = read_daily_blocks(args.csv, date_column, value_column, season_months, min_coverage,
-                                       date_format=args.date_format or "iso", missing_value=missing_value)
+                                       date_format=args.date_format or "iso", missing_value=missing_value,
+                                       decimal_comma=args.decimal_comma)
             retained = [(block.year, block.peak) for block in blocks if block.peak is not None]
             if len(retained) < 4:
                 raise ValueError(f"daily CSV retained {len(retained)} of {len(blocks)} blocks at "
@@ -497,20 +496,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.summary_csv is not None:
             written = write_summary_csv(args.summary_csv, args.csv, value_column, reports)
         if report_file is not None:
+            dropped_missing = annual_input.dropped_missing if annual_input is not None and args.drop_missing else None
             written, conclusion = write_handoff(
                 report_file, args.csv, reports, units=units, data_source=data_source, peak_column=value_column,
                 station_column=args.station_column, year_column=args.year_column,
                 date_column=date_column if args.daily else args.date_column,
                 exclusion_log=exclusion_log, exclusions=exclusions, decimal_comma=args.decimal_comma,
+                dropped_missing=dropped_missing,
             )
         if args.output == "json":
             result = {"stations": reports} if args.station_column is not None else reports[0]
             if annual_input is not None:
                 result["input_columns"] = annual_input.columns
-                if args.decimal_comma:
-                    result["input_format"] = "semicolon-decimal-comma"
-                if args.drop_missing:
-                    result["dropped_missing"] = annual_input.dropped_missing
+            if args.decimal_comma:
+                result["input_format"] = "semicolon-decimal-comma"
+            if annual_input is not None and args.drop_missing:
+                result["dropped_missing"] = annual_input.dropped_missing
             print(json.dumps(result, indent=2, allow_nan=False))
         elif report_file is not None:
             _print_text(conclusion)
