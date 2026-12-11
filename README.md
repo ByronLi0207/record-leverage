@@ -16,6 +16,12 @@ source .venv/bin/activate
 python -m pip install .
 ```
 
+If you have [uv](https://docs.astral.sh/uv/), you can run the command without a separate install. uv picks a suitable Python.
+
+```sh
+uvx --from git+https://github.com/ByronLi0207/record-leverage record-leverage --help
+```
+
 ## Use
 
 Run the examples from the repository root with the environment active.
