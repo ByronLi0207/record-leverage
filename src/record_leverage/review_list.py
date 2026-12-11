@@ -1,6 +1,6 @@
 """Write review and coverage tables from screened annual discharge peaks."""
 
-from collections import Counter
+from collections import defaultdict
 import csv
 from importlib.metadata import version
 from math import isfinite
@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from .audit import _moment_comparisons
-from .data import read_annual_groups, read_peak_exclusions
+from .data import read_annual_groups, read_peak_exclusions, read_station_roster
 from .handoff import _md_cell
 from .summary_csv import format_missing_years
 
@@ -18,19 +18,24 @@ from .summary_csv import format_missing_years
 _COLUMNS = ("Station ID", "Water year", "Peak date", "Record flow", "Original CSV line",
             "Record qualifiers", "Return level with record", "Return level without record", "Change (%)", "Fit status")
 _COVERAGE_COLUMNS = ("Station ID", "Peaks kept", "Missing water years", "Peaks excluded", "Change (%)", "Review status")
+_ROSTER_COLUMNS = ("Station ID", "Station name", "Expected water years", "Peaks kept", "Missing water years",
+                   "Excluded water years", "Coverage status", "Change (%)", "Review status")
+_COVERAGE_SETTINGS = ("Original snapshot", "Units", "Model", "Return period (years)", "Review threshold (%)")
 
 
 def write_review_list(
     path: Path, peaks: Path, exclusions: Path, *, source: str, snapshot: str,
-    model: str, period: float, threshold: float, coverage: bool = False,
+    model: str, period: float, threshold: float, coverage: bool = False, station_roster: Path | None = None,
 ) -> tuple[int, str, list[str]]:
     """Write the priority list or a receipt covering every station in the inputs."""
+    inputs = (peaks, exclusions, station_roster) if station_roster is not None else (peaks, exclusions)
     if path.is_symlink() or (path.exists() and (
-        not path.is_file() or any(path.samefile(input_path) for input_path in (peaks, exclusions))
+        not path.is_file() or any(input_path.exists() and path.samefile(input_path) for input_path in inputs)
     )):
         option = "--review-coverage" if coverage else "--review-list"
-        raise ValueError(f"{path}: choose a regular {option} file separate from both input CSVs.")
+        raise ValueError(f"{path}: choose a regular {option} file separate from the input CSVs.")
 
+    roster = read_station_roster(station_roster) if station_roster is not None else None
     groups = read_annual_groups(peaks, "peak_flow", station_column="station_id", year_column="water_year",
                                 date_column="peak_date", allow_slash_dates=True, include_qualifiers=True,
                                 screened_review=True, allow_empty=coverage)
@@ -40,17 +45,7 @@ def write_review_list(
     if units is None:
         logged_units = {peak.units for peak in screened_out if peak.units}
         units = next(iter(logged_units)) if len(logged_units) == 1 else "Unavailable"
-    stations = groups
-    if coverage:
-        excluded_counts = Counter(peak.station for peak in screened_out)
-        stations = {station: groups.get(station, []) for station in sorted(groups.keys() | excluded_counts.keys())}
-        if not stations:
-            raise ValueError(f"{peaks} and {exclusions}: no stations found. Use the screened peaks and "
-                             "exclusion log from a screening run with at least one station.")
-    rows, unavailable = [], []
-    coverage_rows = []
-    label = "GEV" if model == "gev" else "Gumbel"
-    for station, annual_peaks in stations.items():
+    for annual_peaks in groups.values():
         for peak in annual_peaks:
             if peak.units.casefold() != units.casefold():
                 raise ValueError(f"{peaks}: CSV line {peak.line}, column 'flow_unit': found {peak.units!r}, "
@@ -59,17 +54,64 @@ def write_review_list(
                 raise ValueError(f"{peaks}: CSV line {peak.line}, column 'source_line': original line "
                                  f"{peak.source_line} also appears in {exclusions}. Use the two CSVs from the "
                                  "same screening run and keep each original line in only one file.")
+    stations = groups
+    excluded_by_station = defaultdict(list)
+    if coverage:
+        for peak in screened_out:
+            excluded_by_station[peak.station].append(peak.year)
+        station_ids = roster if roster else sorted(groups.keys() | excluded_by_station.keys())
+        stations = {station: groups.get(station, []) for station in station_ids}
+        if not stations:
+            raise ValueError(f"{peaks} and {exclusions}: no stations found. Use the screened peaks and "
+                             "exclusion log from a screening run with at least one station.")
+    rows, unavailable = [], []
+    coverage_rows = []
+    complete_stations = missing_years = excluded_years = 0
+    outside_rows = sum(map(len, groups.values())) + len(screened_out) if roster else 0
+    label = "GEV" if model == "gev" else "Gumbel"
+    for station, annual_peaks in stations.items():
         if coverage:
-            years = {peak.year for peak in annual_peaks}
-            missing = "Unavailable"
-            if years:
-                gaps = [year for year in range(min(years), max(years) + 1) if year not in years]
-                missing = format_missing_years(gaps, ", ") or "None"
-            receipt = {"Station ID": station, "Peaks kept": len(annual_peaks), "Missing water years": missing,
-                       "Peaks excluded": excluded_counts[station], "Change (%)": None, "Review status": "Unavailable"}
+            excluded = excluded_by_station[station]
+            receipt = {"Station ID": station, "Change (%)": None, "Review status": "Unavailable"}
+            if roster:
+                expected = roster[station]
+                window = range(expected.start_year, expected.end_year + 1)
+                annual_peaks = [peak for peak in annual_peaks if peak.year in window]
+                excluded = [year for year in excluded if year in window]
+                outside_rows -= len(annual_peaks) + len(excluded)
+                kept_years = {peak.year for peak in annual_peaks}
+                logged_years = set(excluded)
+                gaps = sorted(set(window) - kept_years - logged_years)
+                excluded_only = sorted(logged_years - kept_years)
+                if not gaps and not excluded_only:
+                    status = "Complete"
+                    complete_stations += 1
+                elif annual_peaks:
+                    status = "Incomplete"
+                elif excluded:
+                    status = "Only excluded records"
+                else:
+                    status = "No records"
+                missing_years += len(gaps)
+                excluded_years += len(excluded_only)
+                receipt.update({
+                    "Station name": expected.name, "Expected water years": f"{window.start}-{window.stop - 1}",
+                    "Missing water years": format_missing_years(gaps, ", ") or "None",
+                    "Excluded water years": format_missing_years(excluded_only, ", ") or "None",
+                    "Coverage status": status,
+                })
+            else:
+                years = {peak.year for peak in annual_peaks}
+                missing = "Unavailable"
+                if years:
+                    gaps = [year for year in range(min(years), max(years) + 1) if year not in years]
+                    missing = format_missing_years(gaps, ", ") or "None"
+                receipt.update({"Missing water years": missing, "Peaks excluded": len(excluded)})
+            receipt["Peaks kept"] = len(annual_peaks)
             coverage_rows.append(receipt)
         if not annual_peaks:
-            unavailable.append(f"{station}: no peaks kept.")
+            if not roster:
+                unavailable.append(f"{station}: no peaks kept.")
             continue
         if len(annual_peaks) < 4:
             unavailable.append(f"{station}: provide at least four annual peaks.")
@@ -105,18 +147,26 @@ def write_review_list(
 
     rows.sort(key=lambda row: (-abs(row["Change (%)"]), row["Station ID"]))
     verb = "meets" if len(rows) == 1 else "meet"
-    summary = (f"{len(rows)} of {len(stations)} screened stations {verb} the {threshold:g}% review threshold "
+    scope = "expected" if roster else "screened"
+    summary = (f"{len(rows)} of {len(stations)} {scope} stations {verb} the {threshold:g}% review threshold "
                f"({label}, {period:g} years).")
     if rows:
         largest = rows[0]
         note = " (descriptive only)" if largest["Fit status"] == "Descriptive only" else ""
         summary += f" Largest change is {largest['Change (%)']:+.6g}% at {largest['Station ID']}{note}."
+    if roster:
+        summary = (f"Complete coverage at {complete_stations} of {len(stations)} expected stations. "
+                   f"Station-years missing: {missing_years}. Station-years with only excluded records: "
+                   f"{excluded_years}.\n{summary}")
+        if outside_rows:
+            summary += f"\nInput rows outside the station roster or expected water years: {outside_rows}."
     metadata = {"Units": units, "Data source": source, "Original snapshot": snapshot, "Model": label,
                 "Return period (years)": period, "Review threshold (%)": threshold}
     markdown = path.suffix.lower() == ".md"
     if coverage:
         rows = coverage_rows
-        fields = [name for name in _COVERAGE_COLUMNS if name != "Change (%)" or markdown
+        columns = _ROSTER_COLUMNS if roster else _COVERAGE_COLUMNS
+        fields = [name for name in columns if name != "Change (%)" or markdown
                   or any(row[name] is not None for row in rows)]
     else:
         optional = {"Original CSV line"} if markdown else {"Original CSV line", "Record qualifiers"}
@@ -130,6 +180,8 @@ def write_review_list(
                 print(f"\nSource {_md_cell(source)} · Original snapshot {_md_cell(snapshot)}", file=stream)
                 print(f"Screened CSV {_md_cell(peaks.name)} · Screening log {_md_cell(exclusions.name)} "
                       f"({len(screened_out)} excluded peaks)", file=stream)
+                if station_roster is not None:
+                    print(f"Station roster {_md_cell(station_roster.name)}", file=stream)
                 flow_note = f"Flows in {_md_cell(units)}."
                 if not groups:
                     flow_note = f"No flows were kept. Exclusion log units: {_md_cell(units)}."
@@ -141,7 +193,11 @@ def write_review_list(
                         print("| " + " | ".join(_md_cell(row[key]) for key in fields) + " |", file=stream)
                     print("\nChange (%) uses the level without the record as its baseline. "
                           "Descriptive only means at least one fit excludes an observed value.", file=stream)
-                    if coverage:
+                    if roster:
+                        print("Missing water years have no record in either input. Excluded water years have "
+                              "logged records only. Counts and fits use the expected years for each station.",
+                              file=stream)
+                    elif coverage:
                         print("Missing years span the first and last retained water years at each station. "
                               "Excluded counts cover every row in the screening log.", file=stream)
                 if unavailable:
@@ -149,13 +205,10 @@ def write_review_list(
                     for reason in unavailable:
                         print(f"- {_md_cell(reason)}", file=stream)
             elif coverage:
-                settings = {**metadata, "Screened CSV": peaks.name, "Screening log": exclusions.name,
-                            "Fit method": "L-moments", "Record Leverage version": version("record-leverage")}
-                context = " · ".join(f"{name}: {value}" for name, value in settings.items())
-                writer = csv.DictWriter(stream, [*fields, "Run settings"], extrasaction="ignore")
+                settings = {name: metadata[name] for name in _COVERAGE_SETTINGS}
+                writer = csv.DictWriter(stream, [*fields, *_COVERAGE_SETTINGS], extrasaction="ignore")
                 writer.writeheader()
-                writer.writerow({**rows[0], "Run settings": context})
-                writer.writerows(rows[1:])
+                writer.writerows({**row, **settings} for row in rows)
             else:
                 writer = csv.DictWriter(stream, [*fields, *metadata], extrasaction="ignore")
                 writer.writeheader()

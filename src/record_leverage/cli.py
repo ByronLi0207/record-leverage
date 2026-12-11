@@ -200,6 +200,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     review.add_argument("--min-change-pct", type=float, metavar="PERCENT",
                         help="minimum absolute percent change to flag for review")
     review.add_argument("--snapshot", help="file name or identifier of the original discharge export")
+    review.add_argument("--station-roster", type=Path, metavar="CSV",
+                        help="expected stations and water years for --review-coverage")
     daily = parser.add_argument_group("daily readings")
     daily.add_argument("--daily", action="store_true", help="form block maxima from dated daily readings")
     daily.add_argument("--season-months", type=_season_months, metavar="START-END",
@@ -222,6 +224,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         data_source = (args.source or "").strip()
         coverage = args.review_coverage is not None
         review_file = args.review_coverage if coverage else args.review_list
+        if args.station_roster is not None and not coverage:
+            raise ValueError("--station-roster requires --review-coverage FILE.")
         if review_file is not None:
             option = "--review-coverage" if coverage else "--review-list"
             if review_file.suffix.lower() not in {".csv", ".md"}:
@@ -254,6 +258,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             count, conclusion, unavailable = write_review_list(
                 review_file, args.csv, args.exclusions_csv, source=data_source, snapshot=snapshot,
                 model=args.model, period=args.period[0], threshold=threshold, coverage=coverage,
+                station_roster=args.station_roster,
             )
             lines = [conclusion]
             if unavailable:

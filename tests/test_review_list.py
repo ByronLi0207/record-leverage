@@ -29,6 +29,8 @@ LOG_HEADER = (
     " Station_ID , WATER_YEAR , Peak_date , Peak_FLOW , Flow_Unit , QUALIFIERS , Source_Line , Exclusion_Reason \n"
 )
 PEAK_HEADER = " Station_ID , WATER_YEAR , Peak_date , Peak_FLOW , Flow_Unit , QUALIFIERS \n"
+ROSTER_HEADER = " Station_ID , Station_NAME , EXPECTED_START_WY , expected_end_wy \n"
+COVERAGE_SETTINGS = ("Original snapshot", "Units", "Model", "Return period (years)", "Review threshold (%)")
 
 
 def _args(peaks, log, output, *, model="gev", threshold="15", option="--review-list"):
@@ -340,13 +342,12 @@ def test_coverage_csv_includes_exclusion_only_station_and_matches_independent_gu
     _assert_location(result.stdout, Path(output.name))
     fields, (excluded, reviewed) = _review_csv(output)
     assert fields == ("Station ID", "Peaks kept", "Missing water years", "Peaks excluded", "Change (%)",
-                      "Review status", "Run settings")
-    assert [excluded[key] for key in fields[:-1]] == ["0003", "0", "Unavailable", "1", "", "Unavailable"]
+                      "Review status", *COVERAGE_SETTINGS)
+    assert [excluded[key] for key in fields[:6]] == ["0003", "0", "Unavailable", "1", "", "Unavailable"]
     assert [reviewed[key] for key in fields[:4]] == ["0007", "4", "None", "1"]
     assert reviewed["Review status"] == "Review"
-    assert not reviewed["Run settings"]
-    for setting in ("ft^3/s", "Gumbel", "100", "15", "peaks.csv", "exclusions.csv", SNAPSHOT, "Record Leverage"):
-        assert setting in excluded["Run settings"]
+    for row in (excluded, reviewed):
+        assert [row[key] for key in COVERAGE_SETTINGS] == [SNAPSHOT, "ft^3/s", "Gumbel", "100.0", "15.0"]
 
     # The second sample L-moment is half the mean distance over all unordered pairs.
     def gumbel_level(values):
@@ -373,8 +374,8 @@ def test_coverage_can_archive_a_run_with_no_retained_peaks(tmp_path, capsys):
     assert "0007: no peaks kept" in stdout
     fields, (row,) = _review_csv(output)
     assert "Change (%)" not in fields
-    assert [row[key] for key in fields[:-1]] == ["0007", "0", "Unavailable", "1", "Unavailable"]
-    assert "ft^3/s" in row["Run settings"]
+    assert [row[key] for key in fields[:5]] == ["0007", "0", "Unavailable", "1", "Unavailable"]
+    assert row["Units"] == "ft^3/s"
 
     previous = output.read_bytes()
     exclusions.write_text(LOG_HEADER, encoding="utf-8-sig")
@@ -382,3 +383,160 @@ def test_coverage_can_archive_a_run_with_no_retained_peaks(tmp_path, capsys):
     message = capsys.readouterr().err
     assert str(peaks) in message and str(exclusions) in message and "no stations found" in message
     assert output.read_bytes() == previous
+
+
+def test_monthly_signoff_reconciles_raw_export_and_matches_independent_gev_fits(tmp_path, capsys):
+    raw = EXAMPLES / "synthetic-usgs-signoff-export.csv"
+    roster = EXAMPLES / "synthetic-usgs-signoff-stations.csv"
+    peaks, log, output = (tmp_path / name for name in ("peaks.csv", "exclusions.csv", "coverage.csv"))
+    screened = subprocess.run(
+        [sys.executable, str(EXAMPLES / "screen-usgs-peaks.py"), str(raw), "--through-water-year", "2025",
+         "--exclude-qualifier", "HISTORIC", "--exclude-qualifier", "MAXDAILYMEAN", "--include-source-lines",
+         "--analysis-csv", str(peaks), "--exclusions-csv", str(log)],
+        capture_output=True, encoding="utf-8", check=True,
+    )
+    assert screened.stdout.splitlines()[0] == "Kept 285 peaks and excluded 11."
+    args = _args(peaks, log, output, option="--review-coverage")
+    args[args.index("--snapshot") + 1] = raw.name
+    assert main([*args, "--station-roster", str(roster)]) == 0
+
+    _, expected = _csv(roster)
+    _, raw_rows = _csv(raw)
+    flows = defaultdict(dict)
+    arrivals = defaultdict(set)
+    for row in raw_rows:
+        station = row["monitoring_location_id"]
+        year = int(row["water_year"])
+        arrivals[station].add(year)
+        if not ({"HISTORIC", "MAXDAILYMEAN"} & set(row["qualifier"].split(","))):
+            flows[station][year] = float(row["value"].replace(",", ""))
+    missing_total = excluded_total = 0
+    for station in expected:
+        key = station["station_id"]
+        for year in range(int(station["expected_start_wy"]), int(station["expected_end_wy"]) + 1):
+            missing_total += year not in arrivals[key]
+            excluded_total += year in arrivals[key] and year not in flows[key]
+
+    stdout = capsys.readouterr().out
+    assert (missing_total, excluded_total) == (105, 10)
+    assert stdout.startswith("Complete coverage at 1 of 8 expected stations. "
+                             f"Station-years missing: {missing_total}. "
+                             f"Station-years with only excluded records: {excluded_total}.\n")
+    assert "4 of 8 expected stations meet the 15%" in stdout
+    _assert_location(stdout, output)
+    fields, rows = _review_csv(output)
+    assert fields == (
+        "Station ID", "Station name", "Expected water years", "Peaks kept", "Missing water years",
+        "Excluded water years", "Coverage status", "Change (%)", "Review status", *COVERAGE_SETTINGS,
+    )
+    assert [row["Station ID"] for row in rows] == [station["station_id"] for station in expected]
+    assert [row["Station name"] for row in rows] == [station["station_name"] for station in expected]
+    assert [row["Missing water years"] for row in rows] == [
+        "None", "1976-1977", "2024-2025", "1994-1995, 2007", "1976, 2014, 2025", "None",
+        "1976-1987, 1990, 1992-2017, 2020-2025", "1976-2025",
+    ]
+    assert [row["Excluded water years"] for row in rows] == [
+        "None", "None", "None", "None", "1977, 2000, 2024", "1976, 2025", "1988-1989, 1991, 2018-2019", "None",
+    ]
+    assert [row["Coverage status"] for row in rows] == [
+        "Complete", *(["Incomplete"] * 5), "Only excluded records", "No records",
+    ]
+    for row in rows:
+        values = list(flows[row["Station ID"]].values())
+        assert int(row["Peaks kept"]) == len(values)
+        assert row["Expected water years"] == "1976-2025"
+        assert [row[key] for key in COVERAGE_SETTINGS] == [raw.name, "ft^3/s", "GEV", "100.0", "15.0"]
+        if not values:
+            assert not row["Change (%)"] and row["Review status"] == "Unavailable"
+            continue
+        expected_change = _review_levels(distr.gev, values)[-1]
+        assert float(row["Change (%)"]) == pytest.approx(expected_change, rel=2e-5)
+        assert row["Review status"] == ("Review" if abs(expected_change) >= 15 else "Below threshold")
+    assert not output.with_suffix(".md").exists()
+
+
+def test_roster_markdown_uses_each_window_for_counts_and_fits(tmp_path, capsys, old_screened_pair):
+    peaks, log = old_screened_pair
+    with peaks.open("a", encoding="utf-8") as stream:
+        stream.write('0007,2024,2024-04-01,"90,000",ft^3/s,\n'
+                     "0088,2020,2020-03-01,800,ft^3/s,\n")
+    log.write_text(LOG_HEADER + "0005,2020,2020-04-01,1100,ft^3/s,HISTORIC,9,Historic peak\n"
+                   "0005,2020,2020-04-02,1200,ft^3/s,HISTORIC,10,Historic peak\n"
+                   "0007,2019,2019-04-01,1400,ft^3/s,HISTORIC,11,Historic peak\n", encoding="utf-8-sig")
+    roster = tmp_path / "stations.csv"
+    roster.write_text('\n' + ROSTER_HEADER + ' 0007 ,"Upper Creek, Mill Road",2020,2023\n\n'
+                      "0005,Lower Creek,2019,2021\n", encoding="utf-8-sig")
+    output = tmp_path / "coverage.md"
+    args = _args(peaks, log, output, model="gumbel", option="--review-coverage")
+    assert main([*args, "--station-roster", str(roster)]) == 0
+    stdout = capsys.readouterr().out
+    assert "Input rows outside the station roster or expected water years: 3." in stdout
+    _assert_location(stdout, output)
+    context, table = output.read_text(encoding="utf-8").split("| Station ID |", 1)
+    for setting in (roster.name, SNAPSHOT, "ft^3/s", "Gumbel", "100 years", "15%", "Record Leverage"):
+        assert setting in context and setting not in table
+    first, second = [line.strip("| ").split(" | ") for line in table.splitlines() if line.startswith("| 000")]
+    assert first[:7] == ["0007", "Upper Creek, Mill Road", "2020-2023", "4", "None", "None", "Complete"]
+    assert float(first[7]) == pytest.approx(_review_levels(distr.gum, [1250, 1430, 1710, 3200.5])[-1], rel=5e-6)
+    assert first[8] == "Review"
+    assert second == ["0005", "Lower Creek", "2019-2021", "0", "2019, 2021", "2020",
+                      "Only excluded records", "—", "Unavailable"]
+    assert not output.with_suffix(".csv").exists()
+
+
+def test_roster_with_no_arrivals_reads_bom_under_c_locale(tmp_path):
+    peaks = tmp_path / "peaks.csv"
+    log = tmp_path / "exclusions.csv"
+    roster = tmp_path / "stations.csv"
+    output = tmp_path / "coverage.csv"
+    peaks.write_text(PEAK_HEADER, encoding="utf-8-sig")
+    log.write_text(LOG_HEADER, encoding="utf-8-sig")
+    roster.write_text(ROSTER_HEADER + "0007,Cr\u00e8te Creek,2020,2022\n", encoding="utf-8-sig")
+    result = subprocess.run(
+        [sys.executable, "-c", "from record_leverage.cli import main; raise SystemExit(main())",
+         *_args(peaks.name, log.name, output.name, option="--review-coverage"), "--station-roster", roster.name],
+        cwd=tmp_path, capture_output=True, encoding="utf-8", check=True,
+        env={**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"},
+    )
+    assert result.stdout.startswith("Complete coverage at 0 of 1 expected stations.")
+    _assert_location(result.stdout, Path(output.name))
+    fields, (row,) = _review_csv(output)
+    assert "Change (%)" not in fields
+    assert all(row.values())
+    assert (row["Station ID"], row["Station name"], row["Missing water years"], row["Coverage status"]) == (
+        "0007", "Cr\u00e8te Creek", "2020-2022", "No records",
+    )
+
+
+@pytest.mark.parametrize(("data", "line", "column", "fix"), [
+    ("", 1, "station_id", "Add a row"),
+    ("0007,,2020,2025\n", 2, "station_name", "Enter the station ID and name"),
+    ("0007,Upper Creek,2020,20x5\n", 2, "expected_end_wy", "enter a whole water year"),
+    ("0007,Upper Creek,2025,2020\n", 2, "expected_end_wy", "Enter the first water year"),
+    ("0007,Upper Creek,2020,2025\n\n0007,Lower Creek,2020,2025\n", 4, "station_id", "Keep one roster row"),
+])
+def test_invalid_roster_reports_file_line_column_and_fix(
+    tmp_path, capsys, old_screened_pair, data, line, column, fix,
+):
+    roster = tmp_path / "stations.csv"
+    output = tmp_path / "coverage.csv"
+    roster.write_text(ROSTER_HEADER + data, encoding="utf-8-sig")
+    output.write_text("Previous report\n", encoding="utf-8")
+    args = _args(*old_screened_pair, output, option="--review-coverage")
+    assert main([*args, "--station-roster", str(roster)]) == 2
+    error = capsys.readouterr().err
+    assert str(roster) in error and f"CSV line {line}, column '{column}'" in error and fix in error
+    assert output.read_text(encoding="utf-8") == "Previous report\n"
+
+
+def test_roster_requires_coverage_and_cannot_be_overwritten(tmp_path, capsys, old_screened_pair):
+    roster = tmp_path / "stations.csv"
+    data = ROSTER_HEADER + "0007,Upper Creek,2020,2025\n"
+    roster.write_text(data, encoding="utf-8")
+    args = _args(*old_screened_pair, tmp_path / "review.md")
+    assert main([*args, "--station-roster", str(roster)]) == 2
+    assert "--station-roster requires --review-coverage" in capsys.readouterr().err
+    args = _args(*old_screened_pair, roster, option="--review-coverage")
+    assert main([*args, "--station-roster", str(roster)]) == 2
+    assert "separate from the input CSVs" in capsys.readouterr().err
+    assert roster.read_text(encoding="utf-8") == data

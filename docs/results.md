@@ -289,7 +289,43 @@ Wrote 3 coverage rows to coverage.md.
 
 Missing years are gaps from a station's first retained water year through its last. The exclusion count includes every row logged for that station, even outside that span. A station with no retained peaks shows **Unavailable** for missing years and review status. A station qualifies for **Review** when the absolute percent change reaches the threshold. The status adds **descriptive only** when a fit excludes an observation it used.
 
-The Markdown receipt lists units, input files and settings above the table. Choose `--review-coverage coverage.csv` for a UTF-8 spreadsheet export. Its **Run settings** cell records those details on the first row. In Excel, import **Station ID** as Text to keep leading zeros.
+The Markdown receipt lists units, input files and settings above the table. Choose `--review-coverage coverage.csv` for a UTF-8 spreadsheet export. Each row carries the original snapshot, units, model, return period and review threshold. In Excel, import **Station ID** as Text to keep leading zeros.
+
+### Check coverage against an expected station roster
+
+Use `--station-roster` with `--review-coverage` for a monthly sign-off. The [example station roster](../examples/synthetic-usgs-signoff-stations.csv) lists eight invented stations for water years 1976 through 2025. The [example export](../examples/synthetic-usgs-signoff-export.csv) contains 296 synthetic discharge records in cubic feet per second. For your own data, you can save a [USGS Peaks export](https://api.waterdata.usgs.gov/ogcapi/v1/collections/peaks) for discharge (`parameter_code=00060`) as a local CSV.
+
+```sh
+python examples/screen-usgs-peaks.py examples/synthetic-usgs-signoff-export.csv \
+  --through-water-year 2025 --exclude-qualifier HISTORIC --exclude-qualifier MAXDAILYMEAN \
+  --include-source-lines --analysis-csv signoff-peaks.csv --exclusions-csv signoff-exclusions.csv
+record-leverage signoff-peaks.csv --exclusions-csv signoff-exclusions.csv \
+  --source 'Synthetic USGS-style discharge peaks' --snapshot synthetic-usgs-signoff-export.csv \
+  --station-roster examples/synthetic-usgs-signoff-stations.csv \
+  --model gev --period 100 --min-change-pct 15 --review-coverage signoff-coverage.md
+```
+
+```text
+Kept 285 peaks and excluded 11.
+Wrote analysis to signoff-peaks.csv and exclusions to signoff-exclusions.csv.
+Complete coverage at 1 of 8 expected stations. Station-years missing: 105. Station-years with only excluded records: 10.
+4 of 8 expected stations meet the 15% review threshold (GEV, 100 years). Largest change is +43.0476% at USGS-SIGNOFF-003.
+Wrote 8 coverage rows to signoff-coverage.md.
+```
+
+The receipt includes these rows.
+
+| Station ID | Station name | Expected water years | Peaks kept | Missing water years | Excluded water years | Coverage status | Change (%) | Review status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| USGS-SIGNOFF-005 | Demo Creek at Old Ford | 1976-2025 | 44 | 1976, 2014, 2025 | 1977, 2000, 2024 | Incomplete | 20.3495 | Review |
+| USGS-SIGNOFF-007 | Demo Creek at South Gate | 1976-2025 | 0 | 1976-1987, 1990, 1992-2017, 2020-2025 | 1988-1989, 1991, 2018-2019 | Only excluded records | — | Unavailable |
+| USGS-SIGNOFF-008 | Demo Creek at Valley Road | 1976-2025 | 0 | 1976-2025 | None | No records | — | Unavailable |
+
+Use one roster row per station with `station_id`, `station_name`, `expected_start_wy` and `expected_end_wy`. Use the original station ID and include both ends of each station's review window. The receipt follows roster order. It counts and fits retained peaks within each station's window and reports how many input rows fall outside the roster or its windows.
+
+A missing year has no record in either input. An excluded year has at least one logged exclusion and no retained peak. If a water year has both, the retained peak counts toward coverage. **Complete** means every expected water year has a retained peak.
+
+Use `--review-coverage signoff-coverage.csv` for a spreadsheet. It carries the run settings on each row, so a filtered station row keeps its context. Import **Station ID** as Text in Excel to preserve leading zeros.
 
 ### Match a measurement grid
 

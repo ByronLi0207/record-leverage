@@ -59,6 +59,13 @@ class ExcludedPeak:
     reason: str
 
 
+@dataclass(frozen=True)
+class ExpectedStation:
+    name: str
+    start_year: int
+    end_year: int
+
+
 def verify_station_member(source: Path, manifest: Path) -> bytes:
     """Decompress a station member and compare its bytes with the published snapshot pin."""
     expected = json.loads(manifest.read_text(encoding="utf-8"))["member_sha256"]
@@ -366,6 +373,52 @@ def read_peak_exclusions(path: Path) -> list[ExcludedPeak]:
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
     return excluded
+
+
+def read_station_roster(path: Path) -> dict[str, ExpectedStation]:
+    """Read the station IDs, names and inclusive water years due for review."""
+    fields = ("station_id", "station_name", "expected_start_wy", "expected_end_wy")
+    stations = {}
+    try:
+        with path.open(newline="", encoding="utf-8-sig") as stream:
+            records = _csv_records(stream)
+            header_line, width, positions = _csv_header(records)
+            for name in fields:
+                if name not in positions:
+                    raise ValueError(f"CSV line {header_line}, column {name!r}: missing header. "
+                                     "Add it to the station roster.")
+            for line, row in records:
+                if not any(cell.strip() for cell in row):
+                    continue
+                if len(row) > width:
+                    raise ValueError(f"CSV line {line}, column {width + 1}: unexpected field. "
+                                     "Remove extra fields or quote station names that contain commas.")
+                station, name, start, end = (_csv_cell(row, positions[field]) for field in fields)
+                for field, value in (("station_id", station), ("station_name", name)):
+                    if not value:
+                        raise ValueError(f"CSV line {line}, column {field!r}: missing value. "
+                                         "Enter the station ID and name.")
+                if station in stations:
+                    raise ValueError(f"CSV line {line}, column 'station_id': duplicate station {station!r}. "
+                                     "Keep one roster row per station.")
+                for field, value in (("expected_start_wy", start), ("expected_end_wy", end)):
+                    if not re.fullmatch(r"[0-9]{1,4}", value) or int(value) == 0:
+                        raise ValueError(f"CSV line {line}, column {field!r}: "
+                                         "enter a whole water year from 1 to 9999, such as 2025.")
+                start_year, end_year = int(start), int(end)
+                if start_year > end_year:
+                    raise ValueError(f"CSV line {line}, column 'expected_end_wy': {end_year} is before "
+                                     f"expected_start_wy {start_year}. Enter the first water year before or "
+                                     "equal to the last water year.")
+                stations[station] = ExpectedStation(name, start_year, end_year)
+            if not stations:
+                raise ValueError(f"CSV line {header_line}, column 'station_id': no stations found. "
+                                 "Add a row for each station due for review.")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{path}: invalid UTF-8. Save the CSV as UTF-8 and retry.") from error
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
+    return stations
 
 
 def _annual_date(stamp: str, allow_slash_dates: bool) -> date:

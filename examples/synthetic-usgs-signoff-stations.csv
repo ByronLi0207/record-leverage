@@ -1,0 +1,9 @@
+station_id,station_name,expected_start_wy,expected_end_wy
+USGS-SIGNOFF-001,Demo Creek at North Gate,1976,2025
+USGS-SIGNOFF-002,Demo Creek at Mill Road,1976,2025
+USGS-SIGNOFF-003,Demo Creek at East Bridge,1976,2025
+USGS-SIGNOFF-004,Demo Creek near West Ridge,1976,2025
+USGS-SIGNOFF-005,Demo Creek at Old Ford,1976,2025
+USGS-SIGNOFF-006,Demo Creek at Lower Weir,1976,2025
+USGS-SIGNOFF-007,Demo Creek at South Gate,1976,2025
+USGS-SIGNOFF-008,Demo Creek at Valley Road,1976,2025
