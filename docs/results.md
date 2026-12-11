@@ -64,7 +64,7 @@ For your own data, pass the path to a UTF-8 CSV with unique column names and one
 
 The default peak column is `maximum_c`. If it is absent and `--column` is omitted, a single rainfall header such as `Max 24h Rain (mm)` or `Maximum 24 h Rainfall (mm)` is recognized. Header matching ignores case and surrounding spaces. Use a decimal point. Quote numbers with thousands separators, such as `"1,234.5"`. In a `complete_summer` column, use `TRUE` or `PASS` to include a row and `FALSE` or `FAIL` to skip it.
 
-Use `--drop-missing` to skip blank peak cells and list their source CSV lines and any mapped years. In this synthetic rainfall export, the 1993 peak is blank and the separate `Flag` column carries an `M`.
+Use `--drop-missing` to skip blank peak cells and list their source CSV lines and any mapped years. Rows flagged `FALSE` or `FAIL` are excluded before blank peaks are counted. In this synthetic rainfall export, the 1993 peak is blank and the separate `Flag` column carries an `M`.
 
 ```sh
 record-leverage examples/annual-rainfall-peaks.csv --drop-missing --year-column Year \

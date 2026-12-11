@@ -14,6 +14,7 @@ import json
 import math
 from pathlib import Path
 import re
+import sys
 from typing import TextIO
 
 
@@ -147,7 +148,7 @@ def read_sample(path: Path, column: str) -> list[float]:
 
 
 def _csv_records(stream: TextIO) -> Iterator[tuple[int, list[str]]]:
-    reader = csv.reader(stream, strict=True)
+    reader = csv.reader(stream, strict=True, skipinitialspace=True)
     start_line = 1
     try:
         for row in reader:
@@ -172,6 +173,17 @@ def _csv_number(cell: str, line: int, column: str) -> float:
         value = math.nan
     if not math.isfinite(value):
         raise ValueError(f"CSV line {line}, column {column!r}: expected a finite number, such as 1234.5")
+    if value == 0:
+        # The significand also works when the exponent is too large for Decimal.
+        lost_precision = Decimal(number.lower().partition("e")[0]) != 0
+    else:
+        # Keep exact and round-trippable subnormals from floating-point exports.
+        lost_precision = abs(value) < sys.float_info.min and Decimal(number) not in (
+            Decimal(value), Decimal(str(value)),
+        )
+    if lost_precision:
+        raise ValueError(f"CSV line {line}, column {column!r}: {cell!r} is too small to read without losing "
+                         "precision. Use a smaller unit for all peaks before exporting.")
     # At this magnitude, rounding to a float can merge peaks one unit apart.
     if abs(value) >= 2**53 and Decimal(number) != value:
         raise ValueError(f"CSV line {line}, column {column!r}: {cell!r} cannot be represented exactly "
@@ -204,28 +216,36 @@ def _csv_cell(row: list[str], index: int) -> str:
     return row[index].strip() if index < len(row) else ""
 
 
+def _csv_year(cell: str, line: int, column: str) -> int:
+    if not re.fullmatch(r"[0-9]{1,4}", cell) or int(cell) == 0:
+        raise ValueError(f"CSV line {line}, column {column!r}: enter a whole year from 1 to 9999, such as 2020.")
+    return int(cell)
+
+
 def _sample_records(
-    records: Iterator[tuple[int, list[str]]], width: int, value_index: int, column: str, flag_index: int | None,
+    records: Iterator[tuple[int, list[str]]], header: list[str], value_index: int, flag_index: int | None,
     missing_rows: list[tuple[int, list[str]]] | None = None,
 ) -> Iterator[tuple[SampleRow, list[str]]]:
+    width = len(header)
+    column = header[value_index].strip()
     for line, row in records:
         if len(row) > width:
             raise ValueError(f'CSV line {line}, column {width + 1}: unexpected field. '
                              'Remove extra fields or quote thousands separators, such as "1,500".')
         cell = _csv_cell(row, value_index)
-        if not cell:
-            if not any(field.strip() for field in row):
-                continue
-            if missing_rows is not None:
-                missing_rows.append((line, row))
-                continue
+        if not cell and not any(field.strip() for field in row):
+            continue
         if flag_index is not None:
             flag = _csv_cell(row, flag_index).lower()
             if flag in {"false", "fail"}:
                 continue
             if flag not in {"true", "pass"}:
-                raise ValueError(f"CSV line {line}, column 'complete_summer': enter TRUE or FALSE (or PASS or FAIL)")
+                raise ValueError(f"CSV line {line}, column {header[flag_index].strip()!r}: "
+                                 "enter TRUE or FALSE (or PASS or FAIL)")
         if not cell:
+            if missing_rows is not None:
+                missing_rows.append((line, row))
+                continue
             raise ValueError(f"CSV line {line}, column {column!r}: missing peak. Enter a finite number. "
                              "If the peak is unavailable, use --drop-missing or drop this row. For annual peaks, "
                              "use --year-column to report gaps between observed years.")
@@ -239,7 +259,7 @@ def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
             records = _csv_records(stream)
             line, header, positions = _csv_header(records)
             value_index = _csv_column(positions, line, column, "--column", "peak")
-            return [peak for peak, _ in _sample_records(records, len(header), value_index, column,
+            return [peak for peak, _ in _sample_records(records, header, value_index,
                                                          positions.get("complete_summer"))]
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
@@ -284,6 +304,7 @@ def read_annual_peak_csv(
                     if aliases:
                         column = aliases[0]
             value_index = _csv_column(positions, header_line, column, "--column", "peak")
+            column = header[value_index].strip()
             flag_index = positions.get("complete_summer")
             qualifier_index = positions.get("qualifiers") if include_qualifiers else None
             if include_qualifiers and qualifier_index is None:
@@ -294,23 +315,26 @@ def read_annual_peak_csv(
             if screened_review and units_index is None:
                 raise ValueError(f"CSV line {header_line}, column 'flow_unit': missing header. "
                                  "Add the source flow units or use the screened peaks CSV from the screening script.")
-            indices = {
-                name: _csv_column(positions, header_line, name, option, label)
-                for name, option, label in (
-                    (station_column, "--station-column", "station"),
-                    (year_column, "--year-column", "year"),
-                    (date_column, "--date-column", "date"),
-                ) if name is not None
-            }
-            columns = {"peak": header[value_index].strip()}
-            for label, index in (
-                ("station", indices.get(station_column)), ("year", indices.get(year_column)),
-                ("date", indices.get(date_column)), ("completeness", flag_index), ("qualifiers", qualifier_index),
+            columns = {"peak": column}
+            indices = {}
+            for name, option, label in (
+                (station_column, "--station-column", "station"),
+                (year_column, "--year-column", "year"),
+                (date_column, "--date-column", "date"),
             ):
+                if name is None:
+                    continue
+                index = _csv_column(positions, header_line, name, option, label)
+                if index == value_index:
+                    raise ValueError(f"CSV line {header_line}, column {index + 1} ({column!r}): this column is "
+                                     f"already selected for peaks. Use {option} to select a different column.")
+                indices[name] = index
+                columns[label] = header[index].strip()
+            for label, index in (("completeness", flag_index), ("qualifiers", qualifier_index)):
                 if index is not None:
                     columns[label] = header[index].strip()
             for peak, row in _sample_records(
-                records, len(header), value_index, column, flag_index, missing_rows if drop_missing else None,
+                records, header, value_index, flag_index, missing_rows if drop_missing else None,
             ):
                 station = path.name
                 if station_column is not None:
@@ -320,11 +344,7 @@ def read_annual_peak_csv(
                                          "Enter a station name or identifier.")
                 year = None
                 if year_column is not None:
-                    cell = _csv_cell(row, indices[year_column])
-                    if not re.fullmatch(r"[0-9]{1,4}", cell) or int(cell) == 0:
-                        raise ValueError(f"CSV line {peak.line}, column {year_column!r}: "
-                                         "enter a whole year from 1 to 9999, such as 2020.")
-                    year = int(cell)
+                    year = _csv_year(_csv_cell(row, indices[year_column]), peak.line, columns["year"])
                     key = station, year
                     if key in seen_years:
                         raise ValueError(f"CSV line {peak.line}, column {year_column!r}: duplicate year {year} "
@@ -362,16 +382,19 @@ def read_annual_peak_csv(
                 )
             for line, row in missing_rows:
                 entry: dict[str, int | str] = {"csv_line": line}
-                if year_column is not None:
-                    cell = _csv_cell(row, indices[year_column])
-                    if re.fullmatch(r"[0-9]{1,4}", cell) and int(cell) != 0:
-                        entry["year"] = int(cell)
+                if year_column is not None and (cell := _csv_cell(row, indices[year_column])):
+                    entry["year"] = _csv_year(cell, line, columns["year"])
                 if station_column is not None and (station := _csv_cell(row, indices[station_column])):
+                    if station not in groups:
+                        raise ValueError(f"CSV line {line}, column {column!r}: station {station!r} has no retained "
+                                         "peaks. Provide at least four annual peaks for this station or remove "
+                                         "its rows from the export.")
                     entry["station"] = station
                 dropped_missing.append(entry)
             if not groups and not allow_empty:
-                raise ValueError(f"CSV line {header_line}, column {column!r}: no retained peaks. "
-                                 "Add rows with finite annual peak values.")
+                line = missing_rows[0][0] if missing_rows else header_line
+                raise ValueError(f"CSV line {line}, column {column!r}: no retained peaks. "
+                                 "Add at least four finite annual peaks in time order.")
         if year_column is not None and date_column is not None:
             for station, peaks in groups.items():
                 # Canonical ISO dates sort chronologically. Keep the peaks in source order.

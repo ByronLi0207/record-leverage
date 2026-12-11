@@ -33,6 +33,7 @@ LOG_HEADER = (
 PEAK_HEADER = " Station_ID , WATER_YEAR , Peak_date , Peak_FLOW , Flow_Unit , QUALIFIERS \n"
 ROSTER_HEADER = " Station_ID , Station_NAME , EXPECTED_START_WY , expected_end_wy \n"
 COVERAGE_SETTINGS = ("Original snapshot", "Units", "Model", "Return period (years)", "Review threshold (%)")
+_C_LOCALE = {"LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "PYTHONIOENCODING": "ascii"}
 
 
 def _args(peaks, log, output, *, model="gev", threshold="15", option="--review-list"):
@@ -148,8 +149,7 @@ def test_legacy_csv_reads_under_c_locale_without_source_line_header(tmp_path, ol
         [sys.executable, "-c", "from record_leverage.cli import main; raise SystemExit(main())",
          *_args(peaks.name, log.name, output.name, model="gumbel")],
         cwd=tmp_path,
-        env={**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"},
-        capture_output=True, encoding="utf-8",
+        env={**os.environ, **_C_LOCALE}, capture_output=True, encoding="ascii",
     )
     assert result.returncode == 0, result.stderr
     if name.isascii():
@@ -336,8 +336,7 @@ def test_coverage_csv_includes_exclusion_only_station_and_matches_independent_gu
         [sys.executable, "-c", "from record_leverage.cli import main; raise SystemExit(main())",
          *_args(peaks.name, exclusions.name, output.name, model="gumbel", option="--review-coverage")],
         cwd=tmp_path,
-        env={**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"},
-        capture_output=True, encoding="utf-8",
+        env={**os.environ, **_C_LOCALE}, capture_output=True, encoding="ascii",
     )
     assert result.returncode == 0, result.stderr
     assert "1 of 2 screened stations meets the 15% review threshold" in result.stdout.splitlines()[0]
@@ -448,7 +447,7 @@ def test_monthly_signoff_reconciles_raw_export_and_matches_independent_gev_fits(
         [sys.executable, str(EXAMPLES / "screen-usgs-peaks.py"), str(raw), "--through-water-year", "2025",
          "--exclude-qualifier", "HISTORIC", "--exclude-qualifier", "MAXDAILYMEAN", "--include-source-lines",
          "--analysis-csv", str(peaks), "--exclusions-csv", str(log)],
-        capture_output=True, encoding="utf-8", check=True,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"}, capture_output=True, encoding="utf-8", check=True,
     )
     assert screened.stdout.splitlines()[0] == "Kept 285 peaks and excluded 11."
     args = _args(peaks, log, output, option="--review-coverage")
@@ -550,8 +549,7 @@ def test_roster_with_no_arrivals_reads_bom_under_c_locale(tmp_path):
     result = subprocess.run(
         [sys.executable, "-c", "from record_leverage.cli import main; raise SystemExit(main())",
          *_args(peaks.name, log.name, output.name, option="--review-coverage"), "--station-roster", roster.name],
-        cwd=tmp_path, capture_output=True, encoding="utf-8", check=True,
-        env={**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"},
+        cwd=tmp_path, env={**os.environ, **_C_LOCALE}, capture_output=True, encoding="ascii", check=True,
     )
     assert result.stdout.startswith("Complete coverage at 0 of 1 expected stations.")
     _assert_location(result.stdout, Path(output.name))

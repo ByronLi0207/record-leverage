@@ -1,4 +1,5 @@
 import csv
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -15,7 +16,7 @@ def screen(source, analysis, exclusions, *qualifiers, options=()):
         [sys.executable, str(EXAMPLES / "screen-usgs-peaks.py"), str(source),
          "--analysis-csv", str(analysis), "--exclusions-csv", str(exclusions),
          *qualifier_options, *options],
-        capture_output=True, text=True,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"}, capture_output=True, encoding="utf-8",
     )
 
 

@@ -52,6 +52,14 @@ def _format_rank(rank: float) -> str:
     return f"{rank:.4e}" if 0 < rank < 0.0001 else f"{rank:.4f}"
 
 
+def _print_text(message: str) -> None:
+    try:
+        print(message)
+    except UnicodeEncodeError:
+        encoding = sys.stdout.encoding
+        print(message.encode(encoding, errors="backslashreplace").decode(encoding))
+
+
 def _peak_units(value_column: str) -> str:
     match = re.search(r"\(([^()]+)\)\s*$", value_column)
     if match and (label := match[1].strip()).casefold() in _PEAK_UNIT_LABELS:
@@ -333,10 +341,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 lines.append("Stations without a percent change: " + " ".join(unavailable))
             kind = "coverage" if coverage else "review"
             lines.append(f"Wrote {count} {kind} {'row' if count == 1 else 'rows'} to {review_file}.")
-            message = "\n".join(lines)
-            if encoding := sys.stdout.encoding:
-                message = message.encode(encoding, errors="backslashreplace").decode(encoding)
-            print(message)
+            _print_text("\n".join(lines))
             return 0
         if args.model is not None or args.min_change_pct is not None or args.snapshot is not None:
             raise ValueError("--model, --min-change-pct and --snapshot require --review-list or --review-coverage.")
@@ -350,7 +355,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.source is not None:
             raise ValueError("--source requires --handoff FILE.")
         elif args.units is not None and (
-            not units or args.output == "json" or args.summary_csv is not None or args.station_column is not None
+            not units or args.output == "json" or args.summary_csv is not None
         ):
             raise ValueError("--units requires nonblank units and a single-series text summary or --handoff FILE.")
         mapped = args.station_column is not None or args.year_column is not None
@@ -393,18 +398,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             annual_input = read_annual_peak_csv(
                 args.csv, args.column, station_column=args.station_column, year_column=args.year_column,
                 date_column=args.date_column, allow_slash_dates=report_file is not None,
-                include_qualifiers=exclusion_log is not None, allow_empty=not handoff, drop_missing=args.drop_missing,
+                include_qualifiers=exclusion_log is not None, drop_missing=args.drop_missing,
             )
-            groups = annual_input.groups or {args.csv.name: []}
+            groups = annual_input.groups
             value_column = args.column if args.column is not None else annual_input.columns["peak"]
+            if units and report_file is None and len(groups) > 1:
+                raise ValueError("Multiple stations were found. Use --units with a single station or --handoff FILE.")
 
         exclusions = read_peak_exclusions(exclusion_log) if exclusion_log is not None else []
         reports = []
         for station, rows in groups.items():
-            if handoff and blocks is None and len(rows) < 4:
-                raise ValueError(f"{args.csv}: CSV line {rows[0].line}, column {value_column!r}: "
-                                 f"station {station!r} has {len(rows)} peaks. "
-                                 "Provide at least four annual peaks for this station.")
+            if blocks is None and len(rows) < 4:
+                count = len(rows)
+                label = "peak" if count == 1 else "peaks"
+                context = f"Station {station!r} has" if args.station_column is not None else "The CSV has"
+                raise ValueError(f"{args.csv}: CSV line {rows[0].line}, column {annual_input.columns['peak']!r}: "
+                                 f"{context} {count} retained {label}. Provide at least four annual peaks in time order.")
             try:
                 report = analyze([row.value for row in rows], args.period or PERIODS, args.shape or SHAPES,
                                  draws=DRAW_COUNT if args.draws is None else args.draws,
@@ -478,23 +487,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                     result["dropped_missing"] = annual_input.dropped_missing
             print(json.dumps(result, indent=2, allow_nan=False))
         elif report_file is not None:
-            print(conclusion)
+            _print_text(conclusion)
             extra = ""
             if exclusion_log is not None:
                 label = "exclusion" if len(exclusions) == 1 else "exclusions"
                 extra = f" and {len(exclusions)} {label}"
-            print(f"Wrote {written} handoff rows{extra} to {report_file}.")
+            _print_text(f"Wrote {written} handoff rows{extra} to {report_file}.")
         elif args.summary_csv is not None or len(reports) > 1:
             for report in reports:
-                print(_handoff_summary(report, args.csv))
+                _print_text(_handoff_summary(report, args.csv))
             if args.summary_csv is not None:
-                print(f"Wrote {written} summary rows to {args.summary_csv}.")
+                _print_text(f"Wrote {written} summary rows to {args.summary_csv}.")
         else:
-            print(_summary(reports[0], args.csv, units or _peak_units(value_column)))
+            _print_text(_summary(reports[0], args.csv, units or _peak_units(value_column)))
         if args.output != "json" and annual_input is not None and (
             args.drop_missing or (report_file is None and args.summary_csv is None)
         ):
-            print(_annual_input_summary(annual_input, args.drop_missing))
+            _print_text(_annual_input_summary(annual_input, args.drop_missing))
     except (OSError, ValueError, RuntimeError) as error:
         print(f"record-leverage: {error}", file=sys.stderr)
         return 2
