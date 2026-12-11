@@ -9,11 +9,12 @@ import pytest
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
-def screen(source, analysis, exclusions, *qualifiers):
-    options = [item for code in qualifiers for item in ("--exclude-qualifier", code)]
+def screen(source, analysis, exclusions, *qualifiers, options=()):
+    qualifier_options = [item for code in qualifiers for item in ("--exclude-qualifier", code)]
     return subprocess.run(
         [sys.executable, str(EXAMPLES / "screen-usgs-peaks.py"), str(source),
-         "--analysis-csv", str(analysis), "--exclusions-csv", str(exclusions), *options],
+         "--analysis-csv", str(analysis), "--exclusions-csv", str(exclusions),
+         *qualifier_options, *options],
         capture_output=True, text=True,
     )
 
@@ -68,6 +69,54 @@ def test_accepts_case_and_spaces_in_headers_and_reports_wrong_parameter(tmp_path
     assert run.returncode == 2
     assert "raw.csv: line 3, column 'parameter_code'" in run.stderr
     assert "download discharge with parameter_code=00060" in run.stderr
+    assert not analysis.exists()
+    assert not exclusions.exists()
+
+
+def test_water_year_cutoff_and_original_lines_survive_screening(tmp_path):
+    source = tmp_path / "raw.csv"
+    source.write_text(
+        "\n Monitoring_Location_ID , PARAMETER_CODE ,unit_of_measure,Value,Time,Water_Year,Qualifier\n"
+        'DEMO-0002,00060,ft^3/s,"1,250",3/6/2025,2025,\n'
+        "DEMO-0002,00060,ft^3/s,2280,2026-01-09,2026,HISTORIC\n"
+        "\n"
+        "DEMO-0002,00060,ft^3/s,1370,2024-02-04,2024,HISTORIC\n"
+        "DEMO-0002,00060,ft^3/s,1100,2023/3/7,2023,\n",
+        encoding="utf-8-sig",
+    )
+    analysis = tmp_path / "peaks.csv"
+    exclusions = tmp_path / "screening-log.csv"
+    run = screen(source, analysis, exclusions, "HISTORIC",
+                 options=("--through-water-year", "2025", "--include-source-lines"))
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.splitlines()[0] == "Kept 2 peaks and excluded 1."
+    assert [(row["water_year"], row["peak_date"], row["peak_flow"], row["source_line"])
+            for row in rows(analysis)] == [
+        ("2023", "2023/3/7", "1100", "7"), ("2025", "3/6/2025", "1,250", "3"),
+    ]
+    assert [(row["water_year"], row["source_line"], row["exclusion_reason"])
+            for row in rows(exclusions)] == [("2024", "6", "Excluded qualifier: HISTORIC")]
+
+
+def test_rejects_out_of_range_cutoff(tmp_path):
+    analysis = tmp_path / "peaks.csv"
+    exclusions = tmp_path / "screening-log.csv"
+    run = screen(EXAMPLES / "synthetic-usgs-peaks.csv", analysis, exclusions, "HISTORIC",
+                 options=("--through-water-year", "10000"))
+    assert run.returncode == 2
+    assert "--through-water-year must be a year from 1 to 9999" in run.stderr
+    assert not analysis.exists()
+    assert not exclusions.exists()
+
+
+def test_reports_bad_csv_encoding(tmp_path):
+    source = tmp_path / "raw.csv"
+    source.write_bytes(b"\xef\xbb\xbf\xff")
+    analysis = tmp_path / "peaks.csv"
+    exclusions = tmp_path / "screening-log.csv"
+    run = screen(source, analysis, exclusions, "HISTORIC")
+    assert run.returncode == 2
+    assert "raw.csv: invalid UTF-8. Save the CSV as UTF-8 and retry." in run.stderr
     assert not analysis.exists()
     assert not exclusions.exists()
 

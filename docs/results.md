@@ -213,6 +213,37 @@ For a spreadsheet, use `--handoff screened-review.csv`. In Excel, import **Stati
 
 To replay the analysis, keep the Markdown handoff with the original export, screened input and exclusion log. The Markdown handoff records the replay settings.
 
+### Prioritize peaks for review
+
+Use `--review-list` to list stations whose fitted level changes by at least a chosen percentage when the record is removed. Select `gev` or `gumbel` and one return period in water years. Use the two CSVs from the same [screening run](case-potomac.md#repeat-a-monthly-screening-run) and give the original export name or a stable snapshot ID with `--snapshot`.
+
+This example uses the bundled [synthetic screened peaks](../examples/synthetic-usgs-monthly-peaks.csv), [exclusion log](../examples/synthetic-usgs-monthly-exclusions.csv) and [original snapshot](../examples/synthetic-usgs-monthly-export.csv). The three station IDs and all flows are invented.
+
+```sh
+record-leverage examples/synthetic-usgs-monthly-peaks.csv \
+  --exclusions-csv examples/synthetic-usgs-monthly-exclusions.csv \
+  --source 'Synthetic USGS-style discharge peaks' --snapshot synthetic-usgs-monthly-export.csv \
+  --model gev --period 100 --min-change-pct 15 --review-list priority.md
+```
+
+```text
+2 of 3 screened stations meet the 15% review threshold (GEV, 100 years). Largest change is +28.2791% at USGS-DEMO-002.
+Wrote 2 review rows to priority.md.
+```
+
+The report gives the model, period, threshold and source above the table. Flows here are in ft^3/s.
+
+| Station ID | Water year | Peak date | Record flow | Original CSV line | With record | Without record | Change (%) | Fit status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| USGS-DEMO-002 | 1999 | 1998-11-16 | 7970.9 | 83 | 7444.28 | 5803.19 | 28.2791 | OK |
+| USGS-DEMO-001 | 2012 | 2011-11-10 | 23420 | 45 | 25976 | 20998.4 | 23.7046 | OK |
+
+Rows are sorted by the absolute percent change before rounding, with station ID breaking ties. A positive change means the fitted level rose with the record for a positive baseline. The calculation divides the signed change by the level without the record. Each fit uses L-moments. A fit that excludes an observed value is marked **Descriptive only**. The command names stations whose percent change is unavailable, including those with fewer than four peaks or a zero baseline.
+
+Choose `--review-list priority.csv` for a UTF-8 spreadsheet export. Each CSV row carries the units, source, snapshot and comparison settings so it can be forwarded on its own. In Excel, import **Station ID** as Text to keep leading zeros. When the screener includes `source_line`, **Original CSV line** points into the raw export. You can also find a peak with its station ID, water year, date and flow.
+
+Use `station_id`, `water_year`, `peak_date`, `peak_flow`, `flow_unit` and `qualifiers` in the screened CSV. Use one flow unit throughout and leave qualifier values blank if needed. Header case and surrounding spaces are ignored. Dates can be `YYYY-MM-DD`, `M/D/YYYY` (month first) or `YYYY/M/D`. Quote thousands separators, as in `"1,250.5"`, and use a decimal point. If all peaks were kept, use an exclusions CSV with just the header.
+
 ### Match a measurement grid
 
 For observations recorded on a known measurement grid, pass `--rounding-quantum`, `--reference-location` and `--reference-scale` together. The location and scale must be known or fixed by the null for the exchangeability argument. Data-fitted nuisance values give a descriptive sensitivity calculation. Set `--rounding-origin` if the grid starts at an offset from zero.

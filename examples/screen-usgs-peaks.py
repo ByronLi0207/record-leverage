@@ -11,7 +11,7 @@ SOURCE_FIELDS = ("monitoring_location_id", "water_year", "time", "value", "unit_
 ANALYSIS_FIELDS = ("station_id", "water_year", "peak_date", "peak_flow", "flow_unit", "qualifiers")
 
 
-def screened_rows(reader, exclude):
+def screened_rows(reader, exclude, through_water_year):
     header = next((row for row in reader if any(cell.strip() for cell in row)), [])
     names = [name.strip().casefold() for name in header]
     for name in (*SOURCE_FIELDS, "parameter_code"):
@@ -34,12 +34,15 @@ def screened_rows(reader, exclude):
         year = values[1].strip()
         if not (year.isascii() and year.isdecimal() and 1 <= len(year) <= 4 and int(year) > 0):
             raise ValueError(f"line {record_line}, column 'water_year': enter a year such as 2019")
+        if through_water_year is not None and int(year) > through_water_year:
+            continue
         codes = {code.strip().upper() for code in values[-1].split(",")}
         matched = sorted(codes & exclude)
+        source_row = (*values, record_line)
         if matched:
-            excluded.append((*values, record_line, "Excluded qualifier: " + ", ".join(matched)))
+            excluded.append((*source_row, "Excluded qualifier: " + ", ".join(matched)))
         else:
-            kept.append(values)
+            kept.append(source_row)
     kept.sort(key=lambda row: (row[0].strip(), int(row[1])))
     return kept, excluded
 
@@ -51,12 +54,17 @@ def write_csv(path, fields, rows):
         writer.writerows(rows)
 
 
-def write_outputs(analysis, exclusions, kept, excluded):
+def write_outputs(analysis, exclusions, kept, excluded, *, include_source_lines):
+    analysis_fields = ANALYSIS_FIELDS
+    if include_source_lines:
+        analysis_fields = (*ANALYSIS_FIELDS, "source_line")
+    else:
+        kept = (row[:-1] for row in kept)
     with TemporaryDirectory(dir=analysis.parent) as analysis_dir:
         with TemporaryDirectory(dir=exclusions.parent) as exclusions_dir:
             staged_analysis = Path(analysis_dir) / analysis.name
             staged_exclusions = Path(exclusions_dir) / exclusions.name
-            write_csv(staged_analysis, ANALYSIS_FIELDS, kept)
+            write_csv(staged_analysis, analysis_fields, kept)
             write_csv(staged_exclusions, (*ANALYSIS_FIELDS, "source_line", "exclusion_reason"), excluded)
             staged_analysis.replace(analysis)
             staged_exclusions.replace(exclusions)
@@ -67,9 +75,15 @@ def main():
     parser.add_argument("input", type=Path, help="Raw USGS /peaks discharge CSV")
     parser.add_argument("--exclude-qualifier", action="append", required=True,
                         help="Drop rows with this USGS qualifier. Repeat to add codes.")
+    parser.add_argument("--through-water-year", type=int, metavar="YEAR",
+                        help="Keep only water years up to and including YEAR before screening qualifiers.")
+    parser.add_argument("--include-source-lines", action="store_true",
+                        help="Include the original CSV line in the analysis CSV as well as the exclusions.")
     parser.add_argument("--analysis-csv", type=Path, required=True)
     parser.add_argument("--exclusions-csv", type=Path, required=True)
     args = parser.parse_args()
+    if args.through_water_year is not None and not 1 <= args.through_water_year <= 9999:
+        parser.error("--through-water-year must be a year from 1 to 9999, such as 2025.")
     exclude = {code.strip().upper() for code in args.exclude_qualifier}
     if any(not code or "," in code for code in exclude):
         parser.error("Enter one code per --exclude-qualifier, such as MAXDAILYMEAN.")
@@ -85,10 +99,12 @@ def main():
         with args.input.open(encoding="utf-8-sig", newline="") as source:
             reader = csv.reader(source, strict=True)
             try:
-                kept, excluded = screened_rows(reader, exclude)
+                kept, excluded = screened_rows(reader, exclude, args.through_water_year)
             except csv.Error as error:
                 raise ValueError(f"line {reader.line_num}: {error}. Check CSV quotes and commas.") from error
-        write_outputs(*outputs, kept, excluded)
+        write_outputs(*outputs, kept, excluded, include_source_lines=args.include_source_lines)
+    except UnicodeDecodeError:
+        parser.error(f"{args.input}: invalid UTF-8. Save the CSV as UTF-8 and retry.")
     except ValueError as error:
         parser.error(f"{args.input}: {error}")
     except OSError as error:

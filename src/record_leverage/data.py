@@ -43,6 +43,8 @@ class AnnualPeak(SampleRow):
     year: int | None
     date: str | None
     qualifiers: str = ""
+    units: str = ""
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -224,6 +226,7 @@ def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
 def read_annual_groups(
     path: Path, column: str, *, station_column: str | None, year_column: str | None, date_column: str | None,
     allow_slash_dates: bool = False, include_qualifiers: bool = False,
+    screened_review: bool = False,
 ) -> dict[str, list[AnnualPeak]]:
     """Read annual peaks in source order, with one retained peak per station and year."""
     groups: dict[str, list[AnnualPeak]] = {}
@@ -237,6 +240,11 @@ def read_annual_groups(
             if include_qualifiers and qualifier_index is None:
                 raise ValueError(f"CSV line {header_line}, column 'qualifiers': missing header. "
                                  "Add it or use the screened peaks CSV from the screening script.")
+            units_index = positions.get("flow_unit") if screened_review else None
+            source_index = positions.get("source_line") if screened_review else None
+            if screened_review and units_index is None:
+                raise ValueError(f"CSV line {header_line}, column 'flow_unit': missing header. "
+                                 "Add the source flow units or use the screened peaks CSV from the screening script.")
             indices = {
                 name: _csv_column(positions, header_line, name, option, label)
                 for name, option, label in (
@@ -282,7 +290,18 @@ def read_annual_groups(
                                          "calendar year. Check the peak date and the block-ending year.")
                     stamp = peak_date.isoformat()
                 qualifiers = _csv_cell(row, qualifier_index) if qualifier_index is not None else ""
-                groups.setdefault(station, []).append(AnnualPeak(peak.value, peak.line, year, stamp, qualifiers))
+                units = _csv_cell(row, units_index) if units_index is not None else ""
+                if units_index is not None and not units:
+                    raise ValueError(f"CSV line {peak.line}, column 'flow_unit': enter the flow unit from the export.")
+                source_line = None
+                if source_index is not None and (cell := _csv_cell(row, source_index)):
+                    if not re.fullmatch(r"[0-9]+", cell) or int(cell) == 0:
+                        raise ValueError(f"CSV line {peak.line}, column 'source_line': enter the original CSV line "
+                                         "as a positive integer or leave it blank.")
+                    source_line = int(cell)
+                groups.setdefault(station, []).append(
+                    AnnualPeak(peak.value, peak.line, year, stamp, qualifiers, units, source_line)
+                )
             if not groups:
                 raise ValueError(f"CSV line {header_line}, column {column!r}: no retained peaks. "
                                  "Add rows with finite annual peak values.")

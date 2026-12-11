@@ -1,0 +1,3 @@
+﻿station_id,water_year,peak_date,peak_flow,flow_unit,qualifiers,source_line,exclusion_reason
+USGS-DEMO-002,2007,2007-03-19,3060.1,ft^3/s,"ESTIMATED,MAXDAILYMEAN",59,Excluded qualifier: MAXDAILYMEAN
+USGS-DEMO-001,1913,1913-03-22,41200,ft^3/s,HISTORIC,107,Excluded qualifier: HISTORIC

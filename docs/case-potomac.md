@@ -98,3 +98,34 @@ record-leverage peaks.csv --column peak_flow --station-column station_id --year-
 ```
 
 The fit prints `DEMO-0001 is missing year 2015.` Use the station ID and water year to find the reason in `screening-log.csv`.
+
+## Repeat a monthly screening run
+
+Run this block from the repository root with the installation environment active.
+It uses a [synthetic USGS export](../examples/synthetic-usgs-monthly-export.csv).
+For your own review, set `snapshot` to the saved discharge CSV and keep that file for lookup.
+
+```sh
+(
+  set -e
+  snapshot=examples/synthetic-usgs-monthly-export.csv
+  cutoff=2025
+  out=.work/monthly-flood-review
+
+  mkdir -p "$out"
+  python3 examples/screen-usgs-peaks.py "$snapshot" --through-water-year "$cutoff" \
+    --exclude-qualifier HISTORIC --exclude-qualifier MAXDAILYMEAN --include-source-lines \
+    --analysis-csv "$out/peaks.csv" --exclusions-csv "$out/screening-log.csv"
+
+  for format in md csv; do
+    record-leverage "$out/peaks.csv" --column peak_flow --station-column station_id \
+      --year-column water_year --date-column peak_date --exclusions-csv "$out/screening-log.csv" \
+      --period 50 --period 100 --draws 9999 --seed 17 --units 'ft^3/s' \
+      --source "$snapshot (water years through $cutoff)" --handoff "$out/flood-review.$format"
+  done
+)
+```
+
+The example keeps 101 peaks and logs two qualifier exclusions. Water years after 2025 stay outside
+the review. Both screened files give the original CSV line. Each handoff gives 12 fits and the
+two exclusions.
