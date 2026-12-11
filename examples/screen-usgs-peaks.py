@@ -73,8 +73,11 @@ def write_outputs(analysis, exclusions, kept, excluded, *, include_source_lines)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="Raw USGS /peaks discharge CSV")
-    parser.add_argument("--exclude-qualifier", action="append", required=True,
-                        help="Drop rows with this USGS qualifier. Repeat to add codes.")
+    qualifiers = parser.add_mutually_exclusive_group(required=True)
+    qualifiers.add_argument("--exclude-qualifier", action="append",
+                            help="Drop rows with this USGS qualifier. Repeat to add codes.")
+    qualifiers.add_argument("--keep-all-qualifiers", action="store_true",
+                            help="Keep rows regardless of qualifier, with a header-only exclusions CSV.")
     parser.add_argument("--through-water-year", type=int, metavar="YEAR",
                         help="Keep only water years up to and including YEAR before screening qualifiers.")
     parser.add_argument("--include-source-lines", action="store_true",
@@ -84,7 +87,7 @@ def main():
     args = parser.parse_args()
     if args.through_water_year is not None and not 1 <= args.through_water_year <= 9999:
         parser.error("--through-water-year must be a year from 1 to 9999, such as 2025.")
-    exclude = {code.strip().upper() for code in args.exclude_qualifier}
+    exclude = {code.strip().upper() for code in (args.exclude_qualifier or ())}
     if any(not code or "," in code for code in exclude):
         parser.error("Enter one code per --exclude-qualifier, such as MAXDAILYMEAN.")
     outputs = (args.analysis_csv, args.exclusions_csv)

@@ -28,7 +28,7 @@ class DailyBlock:
 
 def read_daily_blocks(
     path: Path, date_column: str, value_column: str, season_months: tuple[int, int], min_coverage: float,
-    *, date_format: str = "iso",
+    *, date_format: str = "iso", missing_value: str | None = None,
 ) -> list[DailyBlock]:
     """Use full calendar denominators and label each block by its ending year."""
     start, end = season_months
@@ -86,7 +86,7 @@ def read_daily_blocks(
             if day.month not in year_offsets:
                 continue
             cell = row[value_index].strip()
-            if not cell:
+            if not cell or cell == missing_value:
                 continue
             try:
                 value = _csv_number(cell, line, value_column)

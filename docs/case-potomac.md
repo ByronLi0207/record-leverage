@@ -99,6 +99,24 @@ record-leverage peaks.csv --column peak_flow --station-column station_id --year-
 
 The fit prints `DEMO-0001 is missing year 2015.` Use the station ID and water year to find the reason in `screening-log.csv`.
 
+For a reviewed export with no qualifier exclusions, use `--keep-all-qualifiers` in place of `--exclude-qualifier`. The script keeps the qualifiers on the retained peaks and writes a header-only log for the station coverage receipt.
+
+```sh
+python3 examples/screen-usgs-peaks.py examples/archive-peak-export.csv \
+  --keep-all-qualifiers --include-source-lines --analysis-csv archived-peaks.csv \
+  --exclusions-csv archive-exclusions.csv
+record-leverage archived-peaks.csv --exclusions-csv archive-exclusions.csv \
+  --source 'Synthetic approved discharge archive' --snapshot archive-peak-export.csv \
+  --model gumbel --period 20 --min-change-pct 10 --review-coverage archive-weekly.md
+```
+
+```text
+Kept 13 peaks and excluded 0.
+Wrote analysis to archived-peaks.csv and exclusions to archive-exclusions.csv.
+1 of 2 screened stations meets the 10% review threshold (Gumbel, 20 years). Largest change is +15.5593% at 00081004.
+Wrote 2 coverage rows to archive-weekly.md.
+```
+
 ## Repeat a monthly screening run
 
 Run this block from the repository root with the installation environment active.

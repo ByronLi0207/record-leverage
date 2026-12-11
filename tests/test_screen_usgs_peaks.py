@@ -6,6 +6,8 @@ import sys
 
 import pytest
 
+from record_leverage.cli import main
+
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -55,6 +57,72 @@ def test_repeated_qualifier_option_logs_all_matching_codes(tmp_path):
     assert [row["exclusion_reason"] for row in rows(exclusions)] == [
         "Excluded qualifier: ESTIMATED, MAXDAILYMEAN", "Excluded qualifier: ESTIMATED",
     ]
+
+
+def test_keep_all_qualifiers_writes_header_only_log_with_source_lines(tmp_path):
+    source = EXAMPLES / "synthetic-usgs-peaks.csv"
+    analysis = tmp_path / "peaks.csv"
+    exclusions = tmp_path / "screening-log.csv"
+    run = screen(source, analysis, exclusions, options=("--keep-all-qualifiers", "--include-source-lines"))
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.splitlines()[0] == "Kept 6 peaks and excluded 0."
+    assert [(row["water_year"], row["qualifiers"], row["source_line"]) for row in rows(analysis)] == [
+        ("2014", "", "3"), ("2015", "ESTIMATED,MAXDAILYMEAN", "4"), ("2016", "ESTIMATED", "5"),
+        ("2017", "", "7"), ("2018", "", "2"), ("2019", "", "8"),
+    ]
+    assert exclusions.read_text(encoding="utf-8-sig").splitlines() == [
+        "station_id,water_year,peak_date,peak_flow,flow_unit,qualifiers,source_line,exclusion_reason",
+    ]
+
+
+def test_keep_all_qualifiers_preserves_bom_crlf_source_lines_and_water_year_cutoff(tmp_path, capsys):
+    source = tmp_path / "raw.csv"
+    source.write_bytes(
+        ("\r\nmonitoring_location_id,parameter_code,water_year,time,value,unit_of_measure,qualifier\r\n"
+         "00004-\u00e9,00060,2025,2025-02-04,\"1,250.5\",ft^3/s,\"ESTIMATED,EVENT\"\r\n"
+         "00004-\u00e9,00060,2026,2026-01-04,1600,ft^3/s,\r\n").encode("utf-8-sig")
+    )
+    analysis = tmp_path / "peaks.csv"
+    exclusions = tmp_path / "screening-log.csv"
+    run = screen(source, analysis, exclusions, options=(
+        "--keep-all-qualifiers", "--include-source-lines", "--through-water-year", "2025",
+    ))
+    assert run.returncode == 0, run.stderr
+    row, = rows(analysis)
+    assert (row["station_id"], row["qualifiers"], row["peak_flow"], row["source_line"]) == (
+        "00004-\u00e9", "ESTIMATED,EVENT", "1,250.5", "3",
+    )
+    assert rows(exclusions) == []
+    coverage = tmp_path / "coverage.csv"
+    assert main([str(analysis), "--exclusions-csv", str(exclusions), "--source", "Reviewed discharge",
+                 "--snapshot", source.name, "--model", "gumbel", "--period", "20",
+                 "--min-change-pct", "10", "--review-coverage", str(coverage)]) == 0
+    assert "Wrote 1 coverage row" in capsys.readouterr().out
+    receipt, = rows(coverage)
+    assert (receipt["Station ID"], receipt["Peaks kept"], receipt["Review status"]) == (
+        "00004-\u00e9", "1", "Unavailable",
+    )
+
+
+@pytest.mark.parametrize(("qualifiers", "options", "diagnostic"), [
+    ((), (), "one of the arguments --exclude-qualifier --keep-all-qualifiers is required"),
+    (("ESTIMATED",), ("--keep-all-qualifiers",), "not allowed with argument --exclude-qualifier"),
+    ((), ("--keep-all-qualifiers",), "column 'value': keep one copy"),
+])
+def test_keep_all_qualifiers_rejects_conflicting_policy_or_headers(
+    tmp_path, qualifiers, options, diagnostic,
+):
+    source = tmp_path / "raw.csv"
+    source.write_text("monitoring_location_id,parameter_code,water_year,time,value,unit_of_measure,qualifier,Value\n"
+                      "00004,00060,2025,2025-01-03,1300,ft^3/s,,5000\n", encoding="utf-8")
+    analysis = tmp_path / "peaks.csv"
+    exclusions = tmp_path / "screening-log.csv"
+    analysis.write_bytes(b"previous analysis\n")
+    exclusions.write_bytes(b"previous exclusions\n")
+    run = screen(source, analysis, exclusions, *qualifiers, options=options)
+    assert run.returncode == 2
+    assert diagnostic in run.stderr
+    assert (analysis.read_bytes(), exclusions.read_bytes()) == (b"previous analysis\n", b"previous exclusions\n")
 
 
 def test_accepts_case_and_spaces_in_headers_and_reports_wrong_parameter(tmp_path):

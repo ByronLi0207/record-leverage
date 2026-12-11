@@ -77,6 +77,19 @@ Input columns: peak 'Max 24h Rain (mm)', year 'Year'.
 Skipped 1 blank peak: year 1993 (CSV line 20).
 ```
 
+For a spreadsheet export with semicolon delimiters and decimal commas, pass `--decimal-comma` with a CSV of block maxima. Use ungrouped numbers such as `1234,5`. The Markdown handoff records the input format for replay.
+
+```sh
+record-leverage examples/orchard-rainfall-decimal-comma.csv --decimal-comma --year-column Year \
+  --period 20 --draws 9999 --seed 17 --units mm --source 'Synthetic orchard rainfall export' \
+  --handoff orchard-weekly.md
+```
+
+```text
+Largest percent change by magnitude is +15.3526% at orchard-rainfall-decimal-comma.csv (GEV, 20 years).
+Wrote 2 handoff rows to orchard-weekly.md.
+```
+
 If a CSV row has broken quotes or extra fields, the error gives the line where the row starts. In JSON, `record_csv_line` gives the starting line of the record peak's row, counting from 1. `record_index` gives its position among the peaks kept, counting from 0.
 
 A `status` of `unavailable` means the tool could not compute the comparison. With `descriptive`, the tool computed the comparison and at least one peak falls outside the range allowed by the fit that used it. Use the comparison and rank to describe how the fit behaved. Both statuses come with a reason. [Python API example](#python-api)
@@ -145,6 +158,20 @@ See docs/results.md for how to read the ranks.
 ```
 
 JSON includes daily coverage counts for each block and the date and CSV line of each retained peak. Ties within a block use the earliest date.
+
+If a daily export uses a missing marker, pass `--missing-value` to count matching cells as unobserved days. Matching uses the cell text after trimming surrounding spaces, and the marker is recorded for replay.
+
+```sh
+record-leverage examples/airport-july-tmax.csv --daily --column tmax_c --missing-value=-9999 \
+  --season-months 7-7 --min-coverage 0.95 --period 20 --draws 9999 --seed 17 --units C \
+  --source 'Synthetic airport daily maximum temperatures' --handoff airport-weekly.md
+```
+
+```text
+Daily coverage: 6 of 8 blocks retained.
+- Excluded block 2020: 28/31 days present.
+- Excluded block 2021: 29/31 days present.
+```
 
 For the NOAA daily high-tide flooding CSV, map `day` and `maxWL` and select month-first dates. A Markdown handoff records how many blocks passed and the observed and expected day counts for every excluded block. [NOAA daily flood count CSV documentation](https://api.tidesandcurrents.noaa.gov/dpapi/prod/#htf)
 

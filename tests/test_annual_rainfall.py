@@ -1,3 +1,4 @@
+import csv
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,80 @@ import sys
 import pytest
 
 from record_leverage.cli import main
+
+
+def test_decimal_comma_export_can_be_replayed_from_the_handoff(tmp_path, capsys):
+    source = tmp_path / "rainfall.csv"
+    source.write_text(
+        "Year;Max 24h Rain (mm);Flag\n2021;42,8;\n2022;55,4;\n2023;88,6;\n2024;62,1;\n"
+    )
+    args = [str(source), "--decimal-comma", "--year-column", "Year",
+            "--period", "20", "--draws", "19", "--seed", "17"]
+    markdown = tmp_path / "weekly.md"
+    assert main([*args, "--units", "mm", "--source", "Orchard gauge", "--handoff", str(markdown)]) == 0
+    report = markdown.read_text()
+    assert "Use `--decimal-comma` to replay the semicolon-delimited input." in report
+    assert "Record 88.6, year 2023, CSV line 4." in report
+    capsys.readouterr()
+    assert main([*args, "--json"]) == 0
+    details = json.loads(capsys.readouterr().out)
+    assert details["input_format"] == "semicolon-decimal-comma"
+    assert details["input_columns"]["peak"] == "Max 24h Rain (mm)"
+
+
+def test_decimal_comma_bom_and_exact_header_take_precedence(tmp_path, capsys):
+    source = tmp_path / "regional.csv"
+    source.write_bytes(
+        ('Year;Gauge;maximum_c;Max 24h Rain (mm);Maximum 24 h Rainfall (mm)\r\n'
+         '2020;"North; Ridge \u00b0";1,234;101,2;11,5\r\n'
+         '2021;"North; Ridge \u00b0";2,1;105,1;13,2\r\n'
+         '2022;"North; Ridge \u00b0";3,75;110,8;14,3\r\n'
+         '2023;"North; Ridge \u00b0";3,1;102,6;18,3\r\n'
+         '2024;"North; Ridge \u00b0";;100,5;12,1\r\n').encode("utf-8-sig")
+    )
+    args = [str(source), "--decimal-comma", "--year-column", "Year", "--station-column", "Gauge",
+            "--period", "20", "--draws", "19", "--seed", "17"]
+    target = tmp_path / "weekly.csv"
+    assert main([*args, "--drop-missing", "--handoff", str(target), "--source", "Regional export",
+                 "--units", "mm", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["input_columns"]["peak"] == "maximum_c"
+    assert report["dropped_missing"] == [{"csv_line": 6, "year": 2024, "station": "North; Ridge \u00b0"}]
+    station, = report["stations"]
+    assert (station["station"], station["record_value"], station["record_csv_line"]) == ("North; Ridge \u00b0", 3.75, 4)
+    with target.open(newline="", encoding="utf-8-sig") as stream:
+        settings = json.loads(next(csv.DictReader(stream))["Replay settings"])
+    assert settings["Input CSV format"] == "semicolon-decimal-comma"
+
+    assert main([*args, "--column", "Maximum 24 h Rainfall (mm)", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["stations"][0]["record_value"] == 18.3
+
+
+def test_decimal_comma_ambiguous_rainfall_aliases_require_a_column(tmp_path, capsys):
+    source = tmp_path / "ambiguous.csv"
+    source.write_text("Year;Max 24h Rain (mm);Maximum 24 h Rainfall (mm)\n2025;73,4;69,3\n")
+    args = [str(source), "--decimal-comma", "--year-column", "Year"]
+    assert main(args) == 2
+    assert "multiple rainfall peak columns" in capsys.readouterr().err
+    assert main([*args, "--column", "Max 24h Rain (mm)"]) == 2
+    assert "1 retained peak" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("number", "diagnostic"), [
+    ("1.234,5", "no thousands separators"),
+    ("1\u202f234,5", "no thousands separators"),
+    ("9007199254740993,0", "cannot be represented exactly"),
+    ("0,1e-324", "is too small to read"),
+])
+def test_decimal_comma_rejects_unsafe_numbers_with_original_value(tmp_path, capsys, number, diagnostic):
+    source = tmp_path / "bad-number.csv"
+    source.write_text(f"Year;Max 24h Rain (mm)\n2025;{number}\n", encoding="utf-8")
+    assert main([str(source), "--decimal-comma", "--year-column", "Year"]) == 2
+    error = capsys.readouterr().err
+    assert "CSV line 2, column 'Max 24h Rain (mm)'" in error
+    assert repr(number) in error
+    assert diagnostic in error
 
 
 _RAIN_HEADER = "Year,Max 24h Rain (mm)"

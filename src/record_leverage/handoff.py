@@ -106,11 +106,16 @@ def _write_markdown(
     print(f"Source {_md_cell(first['Data source'])} · Input {_md_cell(first['Input file'])}", file=stream)
     names = ", ".join(f"{key.lower()} {_md_cell(settings[key])}" for key in _MAPPING_COLUMNS if key in settings)
     print(f"Replay with {names}.", file=stream)
+    if "Input CSV format" in settings:
+        print("Use `--decimal-comma` to replay the semicolon-delimited input.", file=stream)
     if daily := settings.get("Daily blocks"):
         start, end = daily["season_months"]
         print(f"Daily blocks use months {start}-{end}, minimum coverage {daily['min_coverage']!r}.", file=stream)
         if daily.get("date_format") == "mdy":
             print("Use `--date-format mdy` to replay month-first input dates.", file=stream)
+        if "missing_value" in daily:
+            marker = _md_cell(json.dumps(daily["missing_value"], ensure_ascii=False)).replace("`", r"\`")
+            print(f"Daily missing value {marker} (option `--missing-value`).", file=stream)
     peaks = "retained peaks" if exclusions is not None else "peaks"
     print(f"Levels and {peaks} are in {units}. Both models use L-moments.", file=stream)
     measurement = settings["Reference measurement"]
@@ -233,6 +238,7 @@ def write_handoff(
     path: Path, source: Path, reports: Sequence[dict], *, units: str, data_source: str,
     peak_column: str, station_column: str | None, year_column: str | None, date_column: str | None,
     exclusion_log: Path | None = None, exclusions: Sequence[ExcludedPeak] = (),
+    decimal_comma: bool = False,
 ) -> tuple[int, str]:
     """Write a handoff and return the row count and a short conclusion."""
     if path.is_symlink():
@@ -256,10 +262,12 @@ def write_handoff(
         "Seed mode": "Fixed" if first["reference_sampling"] == "fixed_seed" else "Fresh",
         "Reference measurement": first.get("reference_measurement", {"kind": "continuous"}),
     })
+    if decimal_comma:
+        settings["Input CSV format"] = "semicolon-decimal-comma"
     daily = first.get("daily", {})
     if daily:
-        settings["Daily blocks"] = {key: daily[key] for key in ("season_months", "min_coverage", "date_format")
-                                    if key in daily}
+        daily_keys = ("season_months", "min_coverage", "date_format", "missing_value")
+        settings["Daily blocks"] = {key: daily[key] for key in daily_keys if key in daily}
     metadata = {"Units": units, "Data source": data_source, "Input file": source.name}
     rows = _rows(reports, metadata)
     excluded_rows = None

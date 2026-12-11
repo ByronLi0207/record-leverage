@@ -19,6 +19,7 @@ from typing import TextIO
 
 
 _GROUPED_NUMBER = re.compile(r"[+-]?[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+_DECIMAL_COMMA_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:,[0-9]+)?|,[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _RAINFALL_PEAK_HEADER = re.compile(r"(?:max|maximum) 24 ?h rain(?:fall)? \(mm\)")
 
 
@@ -147,8 +148,8 @@ def read_sample(path: Path, column: str) -> list[float]:
     return [row.value for row in read_sample_rows(path, column)]
 
 
-def _csv_records(stream: TextIO) -> Iterator[tuple[int, list[str]]]:
-    reader = csv.reader(stream, strict=True, skipinitialspace=True)
+def _csv_records(stream: TextIO, *, delimiter: str = ",") -> Iterator[tuple[int, list[str]]]:
+    reader = csv.reader(stream, delimiter=delimiter, strict=True, skipinitialspace=True)
     start_line = 1
     try:
         for row in reader:
@@ -161,12 +162,18 @@ def _csv_records(stream: TextIO) -> Iterator[tuple[int, list[str]]]:
         raise ValueError(f"malformed CSV record starting on line {start_line}: {detail}") from error
 
 
-def _csv_number(cell: str, line: int, column: str) -> float:
-    if "," in cell and not _GROUPED_NUMBER.fullmatch(cell):
-        raise ValueError(f"CSV line {line}, column {column!r}: invalid thousands grouping in {cell!r}. "
-                         "Use a decimal point, as in 0.125. For thousands, quote the number and use groups of three "
-                         'after a first group with no leading zeros, as in "1,250.5".')
-    number = cell.replace(",", "")
+def _csv_number(cell: str, line: int, column: str, *, decimal_comma: bool = False) -> float:
+    if decimal_comma:
+        if not _DECIMAL_COMMA_NUMBER.fullmatch(cell):
+            raise ValueError(f"CSV line {line}, column {column!r}: expected a number with a decimal comma "
+                             f"and no thousands separators, such as 1234,5 (got {cell!r}).")
+        number = cell.replace(",", ".")
+    else:
+        if "," in cell and not _GROUPED_NUMBER.fullmatch(cell):
+            raise ValueError(f"CSV line {line}, column {column!r}: invalid thousands grouping in {cell!r}. "
+                             "Use a decimal point, as in 0.125. For thousands, quote the number and use groups of three "
+                             'after a first group with no leading zeros, as in "1,250.5".')
+        number = cell.replace(",", "")
     try:
         value = float(number)
     except ValueError:
@@ -224,12 +231,15 @@ def _csv_year(cell: str, line: int, column: str) -> int:
 
 def _sample_records(
     records: Iterator[tuple[int, list[str]]], header: list[str], value_index: int, flag_index: int | None,
-    missing_rows: list[tuple[int, list[str]]] | None = None,
+    missing_rows: list[tuple[int, list[str]]] | None = None, *, decimal_comma: bool = False,
 ) -> Iterator[tuple[SampleRow, list[str]]]:
     width = len(header)
     column = header[value_index].strip()
     for line, row in records:
         if len(row) > width:
+            if decimal_comma:
+                raise ValueError(f"CSV line {line}, column {width + 1}: unexpected field. "
+                                 "Remove extra fields or quote semicolons within text fields.")
             raise ValueError(f'CSV line {line}, column {width + 1}: unexpected field. '
                              'Remove extra fields or quote thousands separators, such as "1,500".')
         cell = _csv_cell(row, value_index)
@@ -249,7 +259,7 @@ def _sample_records(
             raise ValueError(f"CSV line {line}, column {column!r}: missing peak. Enter a finite number. "
                              "If the peak is unavailable, use --drop-missing or drop this row. For annual peaks, "
                              "use --year-column to report gaps between observed years.")
-        yield SampleRow(_csv_number(cell, line, column), line), row
+        yield SampleRow(_csv_number(cell, line, column, decimal_comma=decimal_comma), line), row
 
 
 def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
@@ -282,6 +292,7 @@ def read_annual_peak_csv(
     path: Path, column: str | None, *, station_column: str | None, year_column: str | None, date_column: str | None,
     allow_slash_dates: bool = False, include_qualifiers: bool = False,
     screened_review: bool = False, allow_empty: bool = False, drop_missing: bool = False,
+    decimal_comma: bool = False,
 ) -> AnnualPeakInput:
     """Read peaks and report the selected source columns and any dropped blank peaks."""
     groups: dict[str, list[AnnualPeak]] = {}
@@ -290,7 +301,7 @@ def read_annual_peak_csv(
     dropped_missing: list[dict[str, int | str]] = []
     try:
         with path.open(newline="", encoding="utf-8-sig") as stream:
-            records = _csv_records(stream)
+            records = _csv_records(stream, delimiter=";" if decimal_comma else ",")
             header_line, header, positions = _csv_header(records)
             if column is None:
                 column = "maximum_c"
@@ -335,6 +346,7 @@ def read_annual_peak_csv(
                     columns[label] = header[index].strip()
             for peak, row in _sample_records(
                 records, header, value_index, flag_index, missing_rows if drop_missing else None,
+                decimal_comma=decimal_comma,
             ):
                 station = path.name
                 if station_column is not None:
