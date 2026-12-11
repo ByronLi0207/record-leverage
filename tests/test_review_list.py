@@ -3,7 +3,9 @@
 import csv
 from collections import defaultdict
 from datetime import date, datetime
+from importlib.metadata import version
 from itertools import combinations
+import json
 from math import log, log1p
 import os
 from pathlib import Path
@@ -357,6 +359,45 @@ def test_coverage_csv_includes_exclusion_only_station_and_matches_independent_gu
     values = [1250, 1430, 1710, 3200.5]
     full, without = gumbel_level(values), gumbel_level(values[:-1])
     assert float(reviewed["Change (%)"]) == pytest.approx(100 * (full - without) / without, rel=1e-9)
+
+
+@pytest.mark.parametrize("with_roster", [False, True], ids=["screened", "roster"])
+def test_coverage_csv_writes_provenance_sidecar(tmp_path, old_screened_pair, with_roster):
+    peaks, log = old_screened_pair
+    output = tmp_path / "coverage.csv"
+    args = _args(peaks, log, output, option="--review-coverage")
+    source = "Synthetic Crête Creek export"
+    args[args.index("--source") + 1] = source
+    expected = {
+        "Data source": source,
+        "Original snapshot": SNAPSHOT,
+        "Screened CSV": peaks.name,
+        "Screening log": log.name,
+        "Record Leverage version": version("record-leverage"),
+    }
+    if with_roster:
+        roster = tmp_path / "stations.csv"
+        roster.write_text(ROSTER_HEADER + "0007,Upper Creek,2020,2023\n", encoding="utf-8-sig")
+        args.extend(["--station-roster", str(roster)])
+        expected["Station roster"] = roster.name
+
+    assert main(args) == 0
+    sidecar = output.with_name("coverage.csv.provenance.json")
+    assert json.loads(sidecar.read_text(encoding="utf-8")) == expected
+
+
+def test_coverage_provenance_sidecar_cannot_overwrite_an_input(tmp_path, capsys, old_screened_pair):
+    peaks, log = old_screened_pair
+    output = tmp_path / "coverage.csv"
+    output.write_text("Previous report\n", encoding="utf-8")
+    sidecar = log.rename(tmp_path / "coverage.csv.provenance.json")
+    previous_log = sidecar.read_bytes()
+
+    assert main(_args(peaks, sidecar, output, option="--review-coverage")) == 2
+    error = capsys.readouterr().err
+    assert sidecar.name in error and "separate from the input CSVs" in error
+    assert sidecar.read_bytes() == previous_log
+    assert output.read_text(encoding="utf-8") == "Previous report\n"
 
 
 def test_coverage_can_archive_a_run_with_no_retained_peaks(tmp_path, capsys):

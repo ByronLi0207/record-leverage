@@ -289,7 +289,7 @@ Wrote 3 coverage rows to coverage.md.
 
 Missing years are gaps from a station's first retained water year through its last. The exclusion count includes every row logged for that station, even outside that span. A station with no retained peaks shows **Unavailable** for missing years and review status. A station qualifies for **Review** when the absolute percent change reaches the threshold. The status adds **descriptive only** when a fit excludes an observation it used.
 
-The Markdown receipt lists units, input files and settings above the table. Choose `--review-coverage coverage.csv` for a UTF-8 spreadsheet export. Each row carries the original snapshot, units, model, return period and review threshold. In Excel, import **Station ID** as Text to keep leading zeros.
+The Markdown receipt lists the data source, input files, version and settings above the table. Choose `--review-coverage coverage.csv` for a UTF-8 spreadsheet export. Each row carries the original snapshot, units, model, return period and review threshold. Keep the accompanying `coverage.csv.provenance.json` with the spreadsheet. It records the data source, original snapshot, input file names (including the roster when used) and Record Leverage version. In Excel, import **Station ID** as Text to keep leading zeros.
 
 ### Check coverage against an expected station roster
 
@@ -325,7 +325,7 @@ Use one roster row per station with `station_id`, `station_name`, `expected_star
 
 A missing year has no record in either input. An excluded year has at least one logged exclusion and no retained peak. If a water year has both, the retained peak counts toward coverage. **Complete** means every expected water year has a retained peak.
 
-Use `--review-coverage signoff-coverage.csv` for a spreadsheet. It carries the run settings on each row, so a filtered station row keeps its context. Import **Station ID** as Text in Excel to preserve leading zeros.
+Use `--review-coverage signoff-coverage.csv` for a spreadsheet. It carries the run settings on each row, so a filtered station row keeps its context. Keep `signoff-coverage.csv.provenance.json` with it to retain the source and file names. Import **Station ID** as Text in Excel to preserve leading zeros.
 
 ### Match a measurement grid
 

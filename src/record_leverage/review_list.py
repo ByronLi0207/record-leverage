@@ -3,6 +3,7 @@
 from collections import defaultdict
 import csv
 from importlib.metadata import version
+import json
 from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -28,12 +29,16 @@ def write_review_list(
     model: str, period: float, threshold: float, coverage: bool = False, station_roster: Path | None = None,
 ) -> tuple[int, str, list[str]]:
     """Write the priority list or a receipt covering every station in the inputs."""
+    markdown = path.suffix.lower() == ".md"
+    sidecar = path.with_name(f"{path.name}.provenance.json") if coverage and not markdown else None
     inputs = (peaks, exclusions, station_roster) if station_roster is not None else (peaks, exclusions)
-    if path.is_symlink() or (path.exists() and (
-        not path.is_file() or any(input_path.exists() and path.samefile(input_path) for input_path in inputs)
-    )):
-        option = "--review-coverage" if coverage else "--review-list"
-        raise ValueError(f"{path}: choose a regular {option} file separate from the input CSVs.")
+    outputs = (path, sidecar) if sidecar is not None else (path,)
+    for output in outputs:
+        if output.is_symlink() or (output.exists() and (
+            not output.is_file() or any(input_path.exists() and output.samefile(input_path) for input_path in inputs)
+        )):
+            option = "--review-coverage" if coverage else "--review-list"
+            raise ValueError(f"{output}: choose a regular {option} file separate from the input CSVs.")
 
     roster = read_station_roster(station_roster) if station_roster is not None else None
     groups = read_annual_groups(peaks, "peak_flow", station_column="station_id", year_column="water_year",
@@ -162,7 +167,6 @@ def write_review_list(
             summary += f"\nInput rows outside the station roster or expected water years: {outside_rows}."
     metadata = {"Units": units, "Data source": source, "Original snapshot": snapshot, "Model": label,
                 "Return period (years)": period, "Review threshold (%)": threshold}
-    markdown = path.suffix.lower() == ".md"
     if coverage:
         rows = coverage_rows
         columns = _ROSTER_COLUMNS if roster else _COVERAGE_COLUMNS
@@ -213,5 +217,20 @@ def write_review_list(
                 writer = csv.DictWriter(stream, [*fields, *metadata], extrasaction="ignore")
                 writer.writeheader()
                 writer.writerows({**row, **metadata} for row in rows)
-        temporary.replace(path)
+        if sidecar is not None:
+            provenance = {
+                "Data source": source,
+                "Original snapshot": snapshot,
+                "Screened CSV": peaks.name,
+                "Screening log": exclusions.name,
+                "Record Leverage version": version("record-leverage"),
+            }
+            if station_roster is not None:
+                provenance["Station roster"] = station_roster.name
+            temporary_sidecar = Path(folder) / sidecar.name
+            temporary_sidecar.write_text(json.dumps(provenance, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            temporary.replace(path)
+            temporary_sidecar.replace(sidecar)
+        else:
+            temporary.replace(path)
     return len(rows), summary, unavailable
