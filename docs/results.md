@@ -62,7 +62,20 @@ The same `gev_bonferroni_p` appears for every period. It adjusts the smallest av
 
 For your own data, pass the path to a UTF-8 CSV with unique column names and one row per block in time order. Include at least four finite maxima. At least two distinct values must remain after removing the record.
 
-The default peak column is `maximum_c`. Use `--column` to name a different peak column. Header matching ignores case and surrounding spaces. Use a decimal point. Quote numbers with thousands separators, such as `"1,234.5"`. If the CSV has a `complete_summer` column, set it on every row. Use `TRUE` to include a row and `FALSE` to skip it.
+The default peak column is `maximum_c`. If it is absent and `--column` is omitted, a single rainfall header such as `Max 24h Rain (mm)` or `Maximum 24 h Rainfall (mm)` is recognized. Header matching ignores case and surrounding spaces. Use a decimal point. Quote numbers with thousands separators, such as `"1,234.5"`. In a `complete_summer` column, use `TRUE` or `PASS` to include a row and `FALSE` or `FAIL` to skip it.
+
+Use `--drop-missing` to skip blank peak cells and list their source CSV lines and any mapped years. In this synthetic rainfall export, the 1993 peak is blank and the separate `Flag` column carries an `M`.
+
+```sh
+record-leverage examples/annual-rainfall-peaks.csv --drop-missing --year-column Year \
+  --period 100 --draws 9999 --seed 17
+```
+
+```text
+  Record raises the 100-year level by 14.3 mm (12.3%, Gumbel). 0.39% of simulated Gumbel series had at least this much scale-adjusted change.
+Input columns: peak 'Max 24h Rain (mm)', year 'Year'.
+Skipped 1 blank peak: year 1993 (CSV line 20).
+```
 
 If a CSV row has broken quotes or extra fields, the error gives the line where the row starts. In JSON, `record_csv_line` gives the starting line of the record peak's row, counting from 1. `record_index` gives its position among the peaks kept, counting from 0.
 
@@ -91,6 +104,8 @@ By default, each run uses a fresh set of simulations. Use `--json` to find the `
 ### Choose text or JSON
 
 The command prints a text summary. Add `--json` to get the full report in JSON for scripts. The command exits with code 0 when it returns a comparison, even with fit warnings. It exits with code 2 if the input is invalid or no comparison can be computed.
+
+The single-series text summary gives the Gumbel change in the peak units and as a percentage of the level without the record when that level is positive. Supply `--units` if needed. The simulated share uses signed, scale-adjusted changes from valid Gumbel simulations.
 
 ### See the default options
 
@@ -150,7 +165,7 @@ WEST-FORK is missing year 2017.
 Wrote 4 summary rows to summary.csv.
 ```
 
-Use one retained row per station and year. If a peak is unavailable, omit its row. With `--year-column`, the summary lists gaps between observed years. The fit uses the observed peaks. A repeated year at the same station is an input error.
+Use one retained row per station and year. If a peak is unavailable, omit its row or leave the peak blank and pass `--drop-missing`. With `--year-column`, the summary lists gaps between observed years. The fit uses the observed peaks. A repeated year at the same station is an input error.
 
 The CSV has one row per station, period and model. It includes the sampled years, block count, record location, both return levels, their signed difference, support checks and the reference rank. For GEV the rank is the largest across the tested shapes.
 

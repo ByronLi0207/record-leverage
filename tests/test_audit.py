@@ -79,6 +79,24 @@ def test_cli_text_shows_small_nonzero_change(tmp_path: Path, capsys: pytest.Capt
     assert float(gumbel.split("change ")[1]) == pytest.approx(0.00066957, rel=0.001)
 
 
+def test_cli_text_summarizes_record_change_and_simulated_share(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    sample = tmp_path / "rainfall.csv"
+    sample.write_text("Year,Max 24h Rain (mm)\n" + "\n".join(
+        f"{year},{peak}" for year, peak in enumerate(VALUES, start=2015)
+    ) + "\n", encoding="utf-8")
+
+    assert main([str(sample), "--column", "Max 24h Rain (mm)", "--year-column", "Year",
+                 "--period", "100", "--shape", "0", "--draws", "99", "--seed", "17"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.strip() for line in lines if line.lstrip().startswith("Record raises")] == [
+        "Record raises the 100-year level by 3.15 mm (7.95%, Gumbel). "
+        "11.1% of simulated Gumbel series had at least this much scale-adjusted change."
+    ]
+    assert any("Reference ranks: Gumbel 0.1200" in line for line in lines)
+
+
 @pytest.mark.parametrize(("shape_args", "draws", "gev_rank"), [
     ([], 20000, 0.0407),
     (["--shape", "0"], 20000, 1 / 20001),

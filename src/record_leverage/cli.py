@@ -12,10 +12,17 @@ import sys
 
 from .audit import DRAW_COUNT, PERIODS, SHAPES, RoundedReference, analyze
 from .daily import read_daily_blocks
-from .data import read_annual_groups, read_peak_exclusions, read_sample_rows
+from .data import AnnualPeakInput, read_annual_peak_csv, read_peak_exclusions
 from .handoff import write_handoff
 from .review_list import write_review_list
 from .summary_csv import format_missing_years, write_summary_csv
+
+
+_PEAK_UNIT_LABELS = {
+    "mm", "cm", "m", "in", "inch", "inches", "ft",
+    "cfs", "cms", "l/s", "m3/s", "m^3/s", "m³/s", "ft3/s", "ft^3/s", "ft³/s",
+    "°c", "°f", "k",
+}
 
 
 def _support_warnings(model: dict) -> list[str]:
@@ -45,6 +52,41 @@ def _format_rank(rank: float) -> str:
     return f"{rank:.4e}" if 0 < rank < 0.0001 else f"{rank:.4f}"
 
 
+def _peak_units(value_column: str) -> str:
+    match = re.search(r"\(([^()]+)\)\s*$", value_column)
+    if match and (label := match[1].strip()).casefold() in _PEAK_UNIT_LABELS:
+        return label
+    return "input units"
+
+
+def _gumbel_change_line(period: dict, block_unit: str, units: str) -> str | None:
+    calibration = period["calibration"]
+    rank = calibration["gumbel_p"]
+    if rank is None:
+        return None
+    gumbel = period["models"][0]
+    delta, baseline = gumbel["delta"], gumbel["after"]
+    level = f"the {period['period']:g}-{block_unit} level"
+    if delta == 0:
+        change = f"Record leaves {level} unchanged"
+    else:
+        verb = "raises" if delta > 0 else "lowers"
+        change = f"Record {verb} {level} by {abs(delta):.3g} {units}"
+    percent = 100 * abs(delta / baseline) if baseline > 0 else math.nan
+    model = f"{percent:.3g}%, Gumbel" if math.isfinite(percent) else "Gumbel"
+
+    draws = calibration["reference_draws"]
+    invalid = calibration["gumbel_invalid_reference_fits"]
+    valid = draws - invalid
+    if not valid:
+        return f"{change} ({model}). No simulated Gumbel series had valid fits."
+    # The rank adds the observed series and counts invalid fits in the upper tail.
+    upper = round(rank * (draws + 1)) - 1 - invalid
+    qualifier = " with valid fits" if invalid else ""
+    return (f"{change} ({model}). {100 * upper / valid:.3g}% of simulated Gumbel series{qualifier} "
+            "had at least this much scale-adjusted change.")
+
+
 def _record_summary(report: dict, csv: Path) -> str:
     source = f"{csv}:{report['record_csv_line']}"
     if (stamp := report.get("record_date")) is not None:
@@ -62,7 +104,29 @@ def _missing_years_line(report: dict) -> str | None:
     return None
 
 
-def _summary(report: dict, csv: Path) -> str:
+def _annual_input_summary(annual_input: AnnualPeakInput, drop_missing: bool) -> str:
+    columns = ", ".join(f"{role} {name!r}" for role, name in annual_input.columns.items())
+    lines = [f"Input columns: {columns}."]
+    if drop_missing:
+        locations = []
+        for row in annual_input.dropped_missing:
+            labels = []
+            if "station" in row:
+                labels.append(f"station {row['station']!r}")
+            if "year" in row:
+                labels.append(f"year {row['year']}")
+            csv_line = f"CSV line {row['csv_line']}"
+            locations.append(f"{', '.join(labels)} ({csv_line})" if labels else csv_line)
+        count = len(locations)
+        if count:
+            label = "peak" if count == 1 else "peaks"
+            lines.append(f"Skipped {count} blank {label}: {'; '.join(locations)}.")
+        else:
+            lines.append("Skipped 0 blank peaks.")
+    return "\n".join(lines)
+
+
+def _summary(report: dict, csv: Path, units: str) -> str:
     lines = []
     daily = report.get("daily")
     annual = report.get("sample_start_year") is not None
@@ -110,6 +174,8 @@ def _summary(report: dict, csv: Path) -> str:
         if invalid_fits:
             has_invalid_fits = True
             lines.append(f"  Invalid reference fits: {', '.join(invalid_fits)}.")
+        if change := _gumbel_change_line(period, block_unit, units):
+            lines.append(f"  {change}")
 
     lines.append(_record_summary(report, csv))
     if missing_years := _missing_years_line(report):
@@ -172,6 +238,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, epilog="See docs/results.md for rounded references.")
     parser.add_argument("csv", type=Path, help="CSV with ordered block maxima, or daily readings with --daily")
     parser.add_argument("--column", help="numeric column name (default: maximum_c, or value with --daily)")
+    parser.add_argument("--drop-missing", action="store_true", help="skip and list blank block maxima in the CSV")
     parser.add_argument("--period", type=float, action="append", help="return period (repeatable)")
     file_output = parser.add_mutually_exclusive_group()
     file_output.add_argument("--summary-csv", type=Path, metavar="FILE",
@@ -184,7 +251,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                              help="write a .csv or .md receipt for every screened station")
     parser.add_argument("--exclusions-csv", type=Path, metavar="FILE",
                         help="screening log for --handoff, --review-list or --review-coverage")
-    parser.add_argument("--units", help="units of the peak values for --handoff (for example, cfs)")
+    parser.add_argument("--units", help="units of the peak values for text summaries or --handoff (for example, cfs)")
     parser.add_argument("--source", help="data source to cite in a handoff or review report")
     parser.add_argument("--station-column", help="group annual peaks by the station in this column")
     parser.add_argument("--year-column", help="read annual block years from this column and check for gaps")
@@ -242,6 +309,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ValueError(f"{option} requires a finite nonnegative --min-change-pct, such as 15.")
             unsupported = {
                 "--daily": args.daily or args.season_months is not None or args.min_coverage is not None,
+                "--drop-missing": args.drop_missing,
                 "--json": args.output == "json",
                 "--units": args.units is not None,
                 "column options": any(value is not None for value in (
@@ -279,8 +347,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ValueError("--handoff requires --units, for example --units cfs.")
             if not data_source:
                 raise ValueError("--handoff requires --source with the name or URL of the data source.")
-        elif args.units is not None or args.source is not None:
-            raise ValueError("--units and --source require --handoff FILE.")
+        elif args.source is not None:
+            raise ValueError("--source requires --handoff FILE.")
+        elif args.units is not None and (
+            not units or args.output == "json" or args.summary_csv is not None or args.station_column is not None
+        ):
+            raise ValueError("--units requires nonblank units and a single-series text summary or --handoff FILE.")
         mapped = args.station_column is not None or args.year_column is not None
         handoff = args.summary_csv is not None or report_file is not None or mapped
         exclusion_log = args.exclusions_csv
@@ -290,6 +362,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.daily and mapped:
             raise ValueError("--station-column and --year-column require annual peaks. "
                              "Remove --daily or remove the two annual column options.")
+        if args.daily and args.drop_missing:
+            raise ValueError("--drop-missing requires a CSV of block maxima. "
+                             "With --daily, blank values already count toward missing days.")
         measurement = None
         quantum, location, scale = args.rounding_quantum, args.reference_location, args.reference_scale
         if any(value is not None for value in (quantum, location, scale, args.rounding_origin)):
@@ -297,7 +372,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ValueError("rounded references require --rounding-quantum, --reference-location and --reference-scale")
             origin = args.rounding_origin if args.rounding_origin is not None else 0.0
             measurement = RoundedReference(quantum, location, scale, origin)
-        blocks = None
+        blocks = annual_input = None
         if args.daily:
             date_column = args.date_column if args.date_column is not None else "date"
             value_column = args.column if args.column is not None else "value"
@@ -315,14 +390,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.date_column is not None and not handoff:
                 raise ValueError(f"{args.csv}: use --date-column {args.date_column!r} with --daily for daily readings. "
                                  "For annual peaks, add --year-column, --station-column or --summary-csv.")
-            value_column = args.column if args.column is not None else "maximum_c"
-            if handoff:
-                groups = read_annual_groups(args.csv, value_column, station_column=args.station_column,
-                                            year_column=args.year_column, date_column=args.date_column,
-                                            allow_slash_dates=report_file is not None,
-                                            include_qualifiers=exclusion_log is not None)
-            else:
-                groups = {args.csv.name: read_sample_rows(args.csv, value_column)}
+            annual_input = read_annual_peak_csv(
+                args.csv, args.column, station_column=args.station_column, year_column=args.year_column,
+                date_column=args.date_column, allow_slash_dates=report_file is not None,
+                include_qualifiers=exclusion_log is not None, allow_empty=not handoff, drop_missing=args.drop_missing,
+            )
+            groups = annual_input.groups or {args.csv.name: []}
+            value_column = args.column if args.column is not None else annual_input.columns["peak"]
 
         exclusions = read_peak_exclusions(exclusion_log) if exclusion_log is not None else []
         reports = []
@@ -398,6 +472,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         if args.output == "json":
             result = {"stations": reports} if args.station_column is not None else reports[0]
+            if annual_input is not None:
+                result["input_columns"] = annual_input.columns
+                if args.drop_missing:
+                    result["dropped_missing"] = annual_input.dropped_missing
             print(json.dumps(result, indent=2, allow_nan=False))
         elif report_file is not None:
             print(conclusion)
@@ -412,7 +490,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.summary_csv is not None:
                 print(f"Wrote {written} summary rows to {args.summary_csv}.")
         else:
-            print(_summary(reports[0], args.csv))
+            print(_summary(reports[0], args.csv, units or _peak_units(value_column)))
+        if args.output != "json" and annual_input is not None and (
+            args.drop_missing or (report_file is None and args.summary_csv is None)
+        ):
+            print(_annual_input_summary(annual_input, args.drop_missing))
     except (OSError, ValueError, RuntimeError) as error:
         print(f"record-leverage: {error}", file=sys.stderr)
         return 2
