@@ -12,6 +12,8 @@ For a flood example, use the [bundled Potomac peaks](case-potomac.md#try-the-bun
 
 Another worked case measures how much [Hurricane Harvey's daily rainfall at Houston](case-houston.md) moves a fitted level.
 
+A third worked case asks the same of [the 1966 Venice flood in yearly sea level maxima](case-venice.md).
+
 ### Read the 50-year comparison
 
 The temperature example is Kamloops, British Columbia, whose record of 47.3°C was set in June 2021. The same diagnostic can be used for other block maxima, such as peak river discharge.
