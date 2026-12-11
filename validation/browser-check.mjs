@@ -86,7 +86,7 @@ try {
 
   async function evaluate(fn, ...args) {
     const expression = `(${fn})(...${JSON.stringify(args)})`;
-    const payload = await command("Runtime.evaluate", { expression, returnByValue: true });
+    const payload = await command("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     assert.equal(payload.exceptionDetails, undefined, payload.exceptionDetails?.exception?.description);
     return payload.result.value;
   }
@@ -96,6 +96,13 @@ try {
   await command("Page.navigate", { url: pageUrl });
   await waitFor(() => evaluate((url) => location.href === url && document.readyState === "complete", pageUrl),
                 "Timed out loading the case page.");
+  assert(await evaluate(() => {
+    const icon = document.querySelector('link[rel~="icon"][href]');
+    if (!icon) return false;
+    const image = new Image();
+    image.src = icon.href;
+    return image.decode().then(() => true, () => false);
+  }), "The case page must link to a loadable favicon.");
   assert.equal(await evaluate(() => document.querySelector("#return-period").value), "50");
   const archive = await evaluate(() => {
     const command = document.querySelector("#archive-cli");
