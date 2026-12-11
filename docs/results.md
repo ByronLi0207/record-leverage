@@ -35,7 +35,18 @@ record-leverage validation/kamloops-summer-maxima.csv \
   --period 20 --period 50 --period 100 --seed 26012021 --json
 ```
 
-Both commands give the same result. They use the same periods and the same seed. The values below come from `periods` in the JSON output.
+Both commands give the same result. They use the same periods and the same seed.
+
+Find the return levels and fitted parameters in `periods[].models[]` in the JSON output. For station reports, look under `stations[].periods[].models[]`.
+
+| Fit | Return level | Fitted parameters |
+| --- | --- | --- |
+| Record included | `before` | `parameters_before` |
+| Record removed | `after` | `parameters_after` |
+
+`delta` is `before` minus `after`, in the original data units. In this example, the 20-block Gumbel return level is about 41.59°C with the record and 41.07°C with it removed.
+
+Each period's `calibration` object lists its ranks.
 
 | `period` | `gumbel_p` | `gev_grid_max_p` | `gev_bonferroni_p` |
 | ---: | ---: | ---: | ---: |
@@ -43,7 +54,7 @@ Both commands give the same result. They use the same periods and the same seed.
 | 50.0 | 0.0626 | 0.9555 | 1.0 |
 | 100.0 | 0.0626 | 0.9776 | 1.0 |
 
-Each period's `calibration` object lists its ranks. The same `gev_bonferroni_p` appears for every period. It adjusts the smallest available GEV rank for the number of periods requested. With one `--period`, it equals that period's GEV rank. Here the GEV ranks are descriptive because the fit with the record puts its upper limit below the record.
+The same `gev_bonferroni_p` appears for every period. It adjusts the smallest available GEV rank for the number of periods requested. With one `--period`, it equals that period's GEV rank. Here the GEV ranks are descriptive because the fit with the record puts its upper limit below the record.
 
 ### Prepare a CSV of peaks
 

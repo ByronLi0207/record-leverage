@@ -2,14 +2,39 @@
 
 import json
 import shlex
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
+from record_leverage import fit_lmom
 from record_leverage.cli import main
+from record_leverage.data import read_sample
 from validation.study import read_published_summary
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_json_guide_identifies_fits_with_and_without_record(capsys: pytest.CaptureFixture[str]) -> None:
+    guide = (ROOT / "docs/results.md").read_text(encoding="utf-8")
+    source = ROOT / "validation/kamloops-summer-maxima.csv"
+    assert main([str(source), "--period", "20", "--draws", "19", "--seed", "17", "--json"]) == 0
+    model = json.loads(capsys.readouterr().out)["periods"][0]["models"][0]
+
+    peaks = read_sample(source, "maximum_c")
+    with_record = fit_lmom(peaks, model="gumbel")
+    peaks.remove(max(peaks))
+    without_record = fit_lmom(peaks, model="gumbel")
+
+    for label, field, fit in (
+        ("Record included", "before", with_record),
+        ("Record removed", "after", without_record),
+    ):
+        parameters = f"parameters_{field}"
+        assert f"| {label} | `{field}` | `{parameters}` |" in guide
+        assert model[field] == pytest.approx(fit.return_level(20))
+        assert model[parameters] == pytest.approx(asdict(fit))
+    assert model["delta"] == pytest.approx(with_record.return_level(20) - without_record.return_level(20))
 
 
 def test_station_guide_json_includes_record_year_date_and_gaps(
