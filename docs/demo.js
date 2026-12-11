@@ -87,13 +87,10 @@
     image.alt = `Estimated ${period}-year summer heat levels for four Kamloops model fits with the record included and withheld.`;
     byId("return-narrow").srcset = `record-leverage-${period}-narrow.png`;
     image.src = `record-leverage-${period}.png`;
-    const insight = gev.support_ok ? "all four fits contain the recorded maximum in their support."
-      : `the GEV L-moment fit ends at ${gev.endpoint_before.toFixed(2)} °C, below the ${results.record.value.toFixed(1)} °C record.`;
-    byId("status-text").textContent = `In the ${period}-year comparison, ${insight}`;
     const warning = byId("fit-warning");
     warning.hidden = gev.support_ok;
     warning.textContent = gev.support_ok ? ""
-      : "* Intervals are withheld for the GEV L-moment fit because the record is outside its support.";
+      : `* The GEV L-moment fit to all summers has an upper temperature limit of ${gev.endpoint_before.toFixed(2)} °C at every return period. The ${results.record.value.toFixed(1)} °C record exceeds that limit, so this fit has no uncertainty bars.`;
     byId("model-caption").textContent = `Table 1. Estimated ${period}-year levels in °C at the ${results.reference_year} reference year. The level intervals and shift ranges are nominally ${nominalBootstrap}.`;
     byId("return-rows").innerHTML = entry.models.map(modelRow).join("");
     const sourceStep = results.source_step_sensitivity;

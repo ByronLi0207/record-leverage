@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="A statistical audit of summer temperature return levels with the hottest observed summer included and withheld.">
-  <title>Summer heat return levels in Kamloops</title>
+  <title>record-leverage</title>
   <link rel="stylesheet" href="article.css">
   <link rel="stylesheet" href="demo.css">
   <script defer src="case-data.js"></script>
@@ -15,7 +15,7 @@
   <a class="skip-link" href="#main">Skip to the article</a>
   <nav class="topbar" aria-label="On this page">
     <div>
-      <span class="name">Record Leverage</span>
+      <span class="name">record-leverage</span>
       <a href="#comparison">Case fits</a>
       <a href="#calibration">Calibration</a>
       <a href="#reproduce">CLI commands</a>
@@ -24,13 +24,13 @@
   </nav>
 
   <main id="main">
-    <h1>Summer heat return levels in Kamloops</h1>
-    <p class="byline">ByronLi0207 · version 0.1.0 · <time datetime="2026-12-02">2 December 2026</time></p>
+    <h1>record-leverage</h1>
+    <p class="byline">Version 0.1.0 · <time datetime="2026-12-02">2 December 2026</time></p>
 
-    <p id="case-intro">The Kamloops series compares heat return levels with the record summer included and withheld.</p>
-    <p id="status-text" role="status"></p>
+    <p>Compare summer heat estimates in Kamloops with and without the hottest summer on record. Choose a return period to see how much that summer changes each model’s estimate.</p>
+    <p id="case-intro"></p>
 
-    <p id="load-error" role="alert" hidden>The saved case or simulation data could not be loaded. See the <a href="#reproduce">command-line instructions</a>.</p>
+    <p id="load-error" role="alert" hidden>The case or simulation data did not load. Reload the page, or follow the <a href="#reproduce">command-line instructions</a> to run the example.</p>
     <noscript>Enable JavaScript to switch return periods and read the corresponding tables.</noscript>
     <figure id="comparison" class="wide case-figure" aria-describedby="return-caption">
       <div class="controls">
@@ -108,7 +108,7 @@
     <h2 id="references">References</h2>
     <ul>
       <li>Environment and Climate Change Canada. <a id="source-link" href="https://open.canada.ca/data/en/dataset/fa10c7d6-2308-4d13-9db6-60686c86646a">Canadian Homogenized Surface Air Temperatures, version 3.1</a>. <a id="license-link" href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>.</li>
-      <li><a href="case-data.js">Case data used by this page</a> and <a href="study-data.js">simulation data used by this page</a>.</li>
+      <li><a href="https://github.com/ByronLi0207/record-leverage/blob/main/validation/case.json">Case results (JSON)</a>, <a href="https://github.com/ByronLi0207/record-leverage/blob/main/validation/simulation_rates.csv">simulation rates (CSV)</a>, and <a href="https://github.com/ByronLi0207/record-leverage/blob/main/validation/matched_examples.json">simulated examples (JSON)</a>.</li>
     </ul>
     <footer>MIT licence. <a href="#main">Back to the article</a>.</footer>
   </main>

@@ -125,7 +125,8 @@ try {
       const state = await evaluate((names) => {
         const warning = document.querySelector("#fit-warning");
         return {
-          summary: document.querySelector("#status-text").textContent,
+          chartLabel: document.querySelector("#return-figure").alt,
+          tableCaption: document.querySelector("#model-caption").textContent,
           warning: warning.getClientRects().length > 0 && warning.innerText.trim(),
           shapeNotes: document.querySelector("#shape-notes").textContent,
           maxP: document.querySelector("#max-p").textContent,
@@ -135,7 +136,8 @@ try {
           ])),
         };
       }, fields);
-      assert(state.summary.includes(`${entry.period}-year`), "The summary did not follow the selected period.");
+      assert(state.chartLabel.includes(`${entry.period}-year`), "The chart label did not follow the selected period.");
+      assert(state.tableCaption.includes(`${entry.period}-year`), "The table caption did not follow the selected period.");
       for (const model of entry.models) {
         assert.deepEqual(state.rows[model.id], fields.map((field) => Number(model[field].toFixed(3))),
                          `Unexpected ${entry.period}-year values for ${model.label}.`);
@@ -147,9 +149,10 @@ try {
         assert(state.shapeNotes.includes("shift and ranks as descriptive"));
       }
       if (!gev.support_ok) {
-        assert(state.summary.includes(`${gev.endpoint_before.toFixed(2)} °C`));
-        assert(state.summary.includes(`${results.record.value.toFixed(1)} °C`));
         assert(state.warning, "The case figure must show a support warning.");
+        assert(state.warning.includes(`${gev.endpoint_before.toFixed(2)} °C at every return period`));
+        assert(state.warning.includes(`${results.record.value.toFixed(1)} °C record`));
+        assert.doesNotMatch(state.warning, /\d+-year/);
       }
     }
   }
