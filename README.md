@@ -2,6 +2,8 @@
 
 For anyone working with yearly or seasonal peaks, how much does the record change a fitted return level? record-leverage fits the data with and without the record and compares the change with simulated series of the same length.
 
+[Open the Kamloops example](https://byronli0207.github.io/record-leverage/).
+
 ![Four fits show 50-year summer temperature return levels in Kamloops with and without the 2021 record.](docs/record-leverage.png)
 
 ## Install
