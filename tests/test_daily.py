@@ -31,6 +31,39 @@ def test_daily_audit_reads_mdy_dates_from_mapped_source_columns(tmp_path, capsys
     assert "column 'day': expected a date in YYYY-MM-DD format" in capsys.readouterr().err
 
 
+def test_cdec_daily_dates_keep_nominal_day_and_handoff_replay(tmp_path, capsys):
+    source = tmp_path / "snow.csv"
+    source.write_bytes(
+        b"STATION_ID,DURATION,SENSOR_NUMBER,SENSOR_TYPE,DATE TIME,OBS DATE,VALUE,DATA_FLAG,UNITS\r\n"
+        b"ZZ9,D,3,SNOW WC,20190401 0000,20190331 2300,17.05, ,INCHES\r\n"
+        b"ZZ9,D,3,SNOW WC,20200401 0000,20200331 2300,22.46, ,INCHES\r\n"
+        b"ZZ9,D,3,SNOW WC,20210401 0000,20210331 2300,14.23, ,INCHES\r\n"
+        b"ZZ9,D,3,SNOW WC,20220401 0000,20220331 2300,39.71, ,INCHES\r\n"
+        b"ZZ9,D,3,SNOW WC,20230401 0000,20230331 2300,---, ,INCHES\r\n"
+    )
+    args = [str(source), "--daily", "--date-format", "ymd-hm", "--date-column", "DATE TIME", "--column", "VALUE",
+            "--missing-value=---", "--season-months", "4-4", "--min-coverage", "0.03", "--period", "10",
+            "--draws", "19", "--seed", "17", "--units", "in", "--source", "Snow sensor"]
+    markdown = tmp_path / "weekly.md"
+
+    assert main([*args, "--handoff", str(markdown), "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["daily"]["date_format"] == "ymd-hm"
+    assert (report["record_value"], report["record_date"], report["record_csv_line"]) == (39.71, "2022-04-01", 5)
+    assert [block["observed_days"] for block in report["daily"]["blocks"]] == [1, 1, 1, 1, 0]
+    handoff = markdown.read_text(encoding="utf-8")
+    assert "Use `--date-format ymd-hm` to replay input dates in YYYYMMDD HHMM format." in handoff
+    assert "Excluded block 2023: 0/30 days present." in handoff
+
+    target = tmp_path / "weekly.csv"
+    assert main([*args, "--handoff", str(target)]) == 0
+    with target.open(newline="", encoding="utf-8-sig") as stream:
+        settings = json.loads(next(csv.DictReader(stream))["Replay settings"])
+    assert (settings["Date column"], settings["Peak column"]) == ("DATE TIME", "VALUE")
+    assert settings["Daily blocks"]["date_format"] == "ymd-hm"
+    assert settings["Daily blocks"]["missing_value"] == "---"
+
+
 def test_daily_decimal_comma_export_can_be_replayed_from_the_handoff(tmp_path, capsys):
     source = tmp_path / "waves.csv"
     source.write_text(

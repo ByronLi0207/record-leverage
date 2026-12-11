@@ -186,6 +186,21 @@ Daily coverage: 6 of 8 blocks retained.
 - Excluded block 2021: 29/31 days present.
 ```
 
+For a single CDEC station and daily sensor, use `--date-format ymd-hm` with `DATE TIME` for the nominal day, `VALUE` for the reading and `--missing-value=---` for gaps. This synthetic sensor 3 export compares April snow water equivalent maxima in inches. [CDEC snow data query guide](https://data.ca.gov/%40california-department-of-water-resources/california-snow-data/r/eea4a363-8771-49ba-aee1-b586218573cc)
+
+```sh
+mkdir -p .work
+record-leverage examples/spring-snow-water.csv --daily --date-format ymd-hm --date-column 'DATE TIME' \
+  --column VALUE --missing-value=--- --season-months 4-4 --min-coverage 0.95 \
+  --period 10 --draws 9999 --seed 17 --units in --source 'Synthetic CDEC daily snow-water export' \
+  --handoff .work/spring-snow-weekly.md
+```
+
+```text
+Largest percent change by magnitude is +22.2251% at spring-snow-water.csv (Gumbel, 10 years).
+Wrote 2 handoff rows to .work/spring-snow-weekly.md.
+```
+
 For the NOAA daily high-tide flooding CSV, map `day` and `maxWL` and select month-first dates. A Markdown handoff records how many blocks passed and the observed and expected day counts for every excluded block. [NOAA daily flood count CSV documentation](https://api.tidesandcurrents.noaa.gov/dpapi/prod/#htf)
 
 ```sh

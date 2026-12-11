@@ -112,8 +112,11 @@ def _write_markdown(
     if daily := settings.get("Daily blocks"):
         start, end = daily["season_months"]
         print(f"Daily blocks use months {start}-{end}, minimum coverage {daily['min_coverage']!r}.", file=stream)
-        if daily.get("date_format") == "mdy":
+        date_format = daily.get("date_format")
+        if date_format == "mdy":
             print("Use `--date-format mdy` to replay month-first input dates.", file=stream)
+        elif date_format == "ymd-hm":
+            print("Use `--date-format ymd-hm` to replay input dates in YYYYMMDD HHMM format.", file=stream)
         if "missing_value" in daily:
             marker = _md_cell(json.dumps(daily["missing_value"], ensure_ascii=False)).replace("`", r"\`")
             print(f"Daily missing value {marker} (option `--missing-value`).", file=stream)

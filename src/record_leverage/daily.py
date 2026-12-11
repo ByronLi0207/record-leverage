@@ -7,8 +7,12 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+import re
 
 from .data import _csv_number, _csv_records
+
+
+_COMPACT_TIMESTAMP = re.compile(r"[0-9]{8} [0-9]{4}")
 
 
 @dataclass(frozen=True)
@@ -73,16 +77,27 @@ def read_daily_blocks(
                     raise ValueError(f"CSV line {line}, column {name!r}: field is missing. "
                                      "Include a date and leave the value blank for a missing reading.")
             stamp = row[date_index].strip()
+            expected = "YYYY-MM-DD format"
             try:
                 if date_format == "mdy":
+                    expected = "M/D/YYYY format (month first)"
                     day = datetime.strptime(stamp, "%m/%d/%Y").date()
+                elif date_format == "ymd-hm":
+                    expected = "YYYYMMDD HHMM format (24-hour time)"
+                    if not _COMPACT_TIMESTAMP.fullmatch(stamp):
+                        raise ValueError
+                    day = datetime.strptime(stamp, "%Y%m%d %H%M").date()
                 else:
                     day = date.fromisoformat(stamp)
                     if day.isoformat() != stamp:
                         raise ValueError
             except ValueError as error:
-                expected = "M/D/YYYY format (month first)" if date_format == "mdy" else "YYYY-MM-DD format"
-                hint = " Use --date-format mdy for month-first dates." if date_format == "iso" and "/" in stamp else ""
+                hint = ""
+                if date_format == "iso":
+                    if "/" in stamp:
+                        hint = " Use --date-format mdy for month-first dates."
+                    elif _COMPACT_TIMESTAMP.fullmatch(stamp):
+                        hint = " Use --date-format ymd-hm for YYYYMMDD HHMM timestamps."
                 raise ValueError(f"CSV line {line}, column {date_column!r}: expected a date in {expected}.{hint}") from error
             if day in seen:
                 raise ValueError(f"CSV line {line}, column {date_column!r}: duplicate date {day} (first on line {seen[day]})")

@@ -281,8 +281,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="expected stations and water years for --review-coverage")
     daily = parser.add_argument_group("daily readings")
     daily.add_argument("--daily", action="store_true", help="form block maxima from dated daily readings")
-    daily.add_argument("--date-format", choices=("iso", "mdy"),
-                       help="daily date format: YYYY-MM-DD (iso, default) or M/D/YYYY (mdy, month first)")
+    daily.add_argument("--date-format", choices=("iso", "mdy", "ymd-hm"),
+                       help="daily date format: YYYY-MM-DD (iso, default), M/D/YYYY (mdy, month first), "
+                            "or YYYYMMDD HHMM (ymd-hm)")
     daily.add_argument("--missing-value", metavar="TOKEN",
                        help="count exact matches to this daily value (for example, -9999) as missing")
     daily.add_argument("--season-months", type=_season_months, metavar="START-END",
@@ -470,7 +471,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         for block in blocks
                     ],
                 }
-                if args.date_format == "mdy":
+                if args.date_format not in (None, "iso"):
                     report["daily"]["date_format"] = args.date_format
                 if missing_value is not None:
                     report["daily"]["missing_value"] = missing_value
