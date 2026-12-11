@@ -209,7 +209,9 @@ The screened peaks need a `qualifiers` column. An empty cell is allowed. The log
 
 The station notes give the record's qualifier and the line in the screened CSV. The excluded peaks table gives the original source CSV line. **Why excluded** appears for a manual reason or when the triggering codes differ from the full qualifier list. `UNKNOWNREGULATION` means regulation or diversion affected the peak to an unknown degree. [USGS qualifier definitions](https://api.waterdata.usgs.gov/docs/ogcapi/migration/#qualifier-code-mapping)
 
-For a spreadsheet, use `--handoff screened-review.csv` and follow the [monthly CSV import instructions](#export-a-monthly-report-on-annual-peaks). Filter **Row type** to show comparisons or excluded peaks. **CSV line** points to the screened input for a comparison and to the original source for an exclusion. The CSV keeps the full logged reasons. Before sharing filtered rows, copy the matching file or source and units from **Replay settings** on the first row. For exclusions with mixed source units, use **Peak units**.
+For a spreadsheet, use `--handoff screened-review.csv`. In Excel, import **Station** and **Seed** as Text. Filter **Row type** to show comparisons or excluded peaks. Each row carries **Data source**. **Units** gives the analysis units on comparisons and the units from the log on exclusions. A comparison gives the **Input file** and **Record CSV line** in the screened input. An exclusion gives the **Source CSV line** in the original export and the full logged reason.
+
+To replay the analysis, keep the Markdown handoff with the original export, screened input and exclusion log. The Markdown handoff records the replay settings.
 
 ### Match a measurement grid
 

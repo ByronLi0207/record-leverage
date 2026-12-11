@@ -54,7 +54,8 @@ Run these commands from the cloned repository root with the installation environ
 | --- | --- | --- |
 | Compare return periods in JSON | `record-leverage validation/kamloops-summer-maxima.csv --seed 26012021 --json` | [Several periods](docs/results.md#compare-several-return-periods) |
 | Check the Potomac record flood | `record-leverage examples/potomac-peaks.csv --column peak_cfs --period 50 --seed 17` | [Potomac flood peaks](docs/case-potomac.md#try-the-bundled-peaks) |
-| Set the draw count and seed | `record-leverage validation/kamloops-summer-maxima.csv --period 50 --draws 999 --seed 17` | [Simulations](docs/results.md#replay-the-simulations) |
+
+[Multi-station handoff with a screening log](docs/results.md#include-qualifiers-and-screening-exclusions)
 
 The [usage guide](docs/results.md#command-line-example) has full commands and sample output.
 

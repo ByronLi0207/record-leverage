@@ -24,9 +24,9 @@ _MAPPING_COLUMNS = ("Peak column", "Station column", "Year column", "Date column
 _STATUS = {"ok": "OK", "descriptive": "Descriptive only", "unavailable": "Unavailable"}
 _SCREENED_COLUMNS = (
     "Row type", "Station", "Return period", "Model", "With record", "Without record",
-    "Change", "Change (%)", "Fit status", "Fit note", "Reference rank",
+    "Change", "Change (%)", "Units", "Fit status", "Fit note", "Reference rank", "Data source", "Input file",
     "First year", "Last year", "Peaks used", "Missing years",
-    "Peak", "Water year", "Peak date", "Qualifier", "CSV line", "Peak units", "Reason", "Seed",
+    "Peak", "Water year", "Peak date", "Qualifier", "Record CSV line", "Source CSV line", "Reason", "Seed",
 )
 _QUALIFIER_MEANINGS = {
     "UNKNOWNREGULATION": "Regulation or diversion affected this peak to an unknown degree.",
@@ -173,29 +173,30 @@ def _write_exclusion_table(stream: TextIO, exclusions: list[dict], settings: dic
     print("Line numbers refer to the original source CSV.", file=stream)
     if units := settings.get("Screening log units"):
         print(f"Excluded peak values are in {_md_cell(units)}.", file=stream)
-    keys = ("Station", "Water year", "Peak date", "Peak", "Peak units", "Qualifier", "CSV line", "Reason")
+    unit_column = () if units else ("Units",)
+    keys = ("Station", "Water year", "Peak date", "Peak", *unit_column, "Qualifier", "Source CSV line", "Reason")
     rows = [dict(row, Reason=_extra_exclusion_reason(row)) for row in exclusions]
     keys = tuple(key for key in keys if any(row[key] not in (None, "") for row in rows))
-    labels = {"CSV line": "Source CSV line", "Reason": "Why excluded"}
+    labels = {"Units": "Peak units", "Reason": "Why excluded"}
     print("\n| " + " | ".join(labels.get(key, key) for key in keys) + " |", file=stream)
     print("| " + " | ".join("---" for _ in keys) + " |", file=stream)
     for row in rows:
         print("| " + " | ".join(_md_cell(row[key]) for key in keys) + " |", file=stream)
 
 
-def _write_csv(
-    stream: TextIO, rows: list[dict], settings: dict, column_order: tuple[str, ...] = _COLUMNS,
-) -> None:
+def _write_csv(stream: TextIO, rows: list[dict], settings: dict, *, screened: bool = False) -> None:
+    column_order = _SCREENED_COLUMNS if screened else _COLUMNS
     columns = [key for key in column_order if any(row.get(key) not in (None, "") for row in rows)]
-    writer = csv.DictWriter(stream, [*columns, "Replay settings"])
+    fieldnames = columns if screened else [*columns, "Replay settings"]
+    writer = csv.DictWriter(stream, fieldnames)
     writer.writeheader()
     seen = set()
     fixed = settings["Seed mode"] == "Fixed"
     for row in rows:
         values = {key: row.get(key) for key in columns}
-        if not seen:
+        if not screened and not seen:
             values["Replay settings"] = json.dumps(settings, ensure_ascii=False)
-        elif fixed or row["Station"] in seen:
+        if (fixed and seen) or row["Station"] in seen:
             values["Seed"] = None
         writer.writerow(values)
         seen.add(row["Station"])
@@ -253,8 +254,8 @@ def write_handoff(
         excluded_rows = [{
             "Row type": "Excluded peak", "Station": peak.station, "Water year": peak.year,
             "Peak date": peak.date or None, "Peak": peak.value,
-            "Peak units": (peak.units or None) if len(log_units) > 1 else None,
-            "Qualifier": peak.qualifiers or None, "CSV line": peak.source_line, "Reason": peak.reason,
+            "Units": peak.units, "Data source": data_source,
+            "Qualifier": peak.qualifiers or None, "Source CSV line": peak.source_line, "Reason": peak.reason,
         } for peak in exclusions]
         codes = {code for row in (*rows, *excluded_rows) for code in _qualifier_codes(row["Qualifier"])}
         if meanings := {code: meaning for code, meaning in _QUALIFIER_MEANINGS.items() if code in codes}:
@@ -269,9 +270,9 @@ def write_handoff(
                 comparisons = [{
                     **row,
                     "Row type": "Comparison", "Peak": row["Record"], "Water year": row["Record year"],
-                    "Peak date": row["Record date"], "CSV line": row["Record CSV line"],
+                    "Peak date": row["Record date"],
                 } for row in rows]
-                _write_csv(stream, comparisons + excluded_rows, settings, _SCREENED_COLUMNS)
+                _write_csv(stream, comparisons + excluded_rows, settings, screened=True)
             else:
                 _write_csv(stream, rows, settings)
         temporary.replace(path)

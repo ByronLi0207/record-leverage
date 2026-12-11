@@ -2,7 +2,6 @@
 
 import csv
 from itertools import combinations
-import json
 from math import log, log1p
 from pathlib import Path
 from statistics import mean
@@ -50,7 +49,7 @@ def _read_csv(path):
 
 
 def test_screened_markdown_shows_the_record_qualifier_and_all_exclusions(tmp_path, capsys, screened_inputs):
-    _, log_file, args = screened_inputs
+    peaks, log_file, args = screened_inputs
     target = tmp_path / "review.md"
     assert main([*args, "--handoff", str(target)]) == 0
     conclusion, location = capsys.readouterr().out.splitlines()
@@ -59,14 +58,23 @@ def test_screened_markdown_shows_the_record_qualifier_and_all_exclusions(tmp_pat
     assert Path(location.split(" to ", 1)[1].removesuffix(".")) == target
     report = target.read_text(encoding="utf-8")
     assert report.count(log_file.name) == 1
+    assert f"Source Synthetic screening export · Input {peaks.name}" in report
+    assert (
+        "Replay with peak column peak flow (cfs), station column station ID, "
+        "year column water year, date column peak date."
+    ) in report
+    assert "Record Leverage version " in report
+    assert "19 draws per shape and GEV shapes 0.1. Continuous reference. Fixed seed 17." in report
     assert "| 0009 | 100 | Gumbel |" in report
     assert "OK means both fits passed the support check." in report
     assert "stationary, independent blocks" in report
     assert "Regulation or diversion affected this peak to an unknown degree." in report
     record = next(line for line in report.splitlines() if line.startswith("- 0009 "))
-    assert "2021-04-11" in record and "UNKNOWNREGULATION, ESTIMATED" in record
+    assert "2021-04-11, CSV line 7. Qualifier UNKNOWNREGULATION, ESTIMATED." in record
     excluded = report.split("Excluded peaks", 1)[1]
     assert "Why excluded" in excluded
+    assert "Source CSV line" in excluded
+    assert "Excluded peak values are in ft^3/s." in excluded
     redundant = next(line for line in excluded.splitlines() if line.startswith("| 0009 |"))
     assert "MAXDAILYMEAN" in redundant and "Excluded qualifier:" not in redundant
     for station, year, reason in (
@@ -98,7 +106,7 @@ def test_markdown_shows_the_trigger_only_if_it_differs_from_the_flags(
 
 
 def test_screened_csv_preserves_rows_and_matches_an_independent_fit(tmp_path, screened_inputs):
-    peaks, log_file, args = screened_inputs
+    peaks, _, args = screened_inputs
     target = tmp_path / "review.csv"
     assert main([*args, "--handoff", str(target)]) == 0
     rows = _read_csv(target)
@@ -107,24 +115,22 @@ def test_screened_csv_preserves_rows_and_matches_an_independent_fit(tmp_path, sc
     assert len(rows) == len(comparisons) + len(exclusions) == 7
     assert len(comparisons) == 4
     assert all(any(row[column] for row in rows) for column in rows[0])
-    assert all(not row["Replay settings"] for row in rows[1:])
-    replay = json.loads(rows[0]["Replay settings"])
-    assert replay["Version"]
-    assert set(replay["Qualifier meanings"]) == {"UNKNOWNREGULATION", "MAXDAILYMEAN"}
-    assert {key: replay[key] for key in ("Input file", "Data source", "Units", "Screening log",
-                                        "Screening log units", "Draws per shape")} == {
-        "Input file": peaks.name, "Data source": "Synthetic screening export", "Units": "cfs",
-        "Screening log": log_file.name, "Screening log units": "ft^3/s", "Draws per shape": 19,
-    }
+    assert not {"Replay settings", "CSV line", "Peak units"}.intersection(rows[0])
+    assert all(row["Data source"] == "Synthetic screening export" for row in rows)
+    assert all(row["Units"] == "cfs" and row["Input file"] == peaks.name for row in comparisons)
+    assert all(row["Units"] == "ft^3/s" and row["Input file"] == "" for row in exclusions)
+    assert all(row["Source CSV line"] == "" for row in comparisons)
+    assert all(row["Record CSV line"] == "" for row in exclusions)
+    assert rows[0]["Seed"] == "17" and all(row["Seed"] == "" for row in rows[1:])
     assert [(row["Station"], row["Water year"], row["Peak date"], float(row["Peak"]), row["Qualifier"],
-             row["CSV line"], row["Reason"]) for row in exclusions] == [
+             row["Source CSV line"], row["Reason"]) for row in exclusions] == [
         ("0009", "2017", "5/6/2017", 4400, "MAXDAILYMEAN", "11", "Excluded qualifier: MAXDAILYMEAN"),
         ("0010", "2025", "2025-07-12", 2850, "ESTIMATED", "42", "Outside the review window"),
         ("0099", "2016", "", 1800, "DAYUNKNOWN", "59", "Day unknown | check source"),
     ]
 
     row = next(row for row in comparisons if row["Station"] == "0009" and row["Model"].startswith("Gumbel"))
-    assert (row["Water year"], row["Peak date"], float(row["Peak"]), row["CSV line"], row["Qualifier"]) == (
+    assert (row["Water year"], row["Peak date"], float(row["Peak"]), row["Record CSV line"], row["Qualifier"]) == (
         "2021", "2021-04-11", 4100, "7", "UNKNOWNREGULATION, ESTIMATED",
     )
 
@@ -147,7 +153,7 @@ def test_screened_csv_labels_mixed_exclusion_units(tmp_path, screened_inputs):
     target = tmp_path / "review.csv"
     assert main([*args, "--handoff", str(target)]) == 0
     rows = _read_csv(target)
-    assert [row["Peak units"] for row in rows if row["Row type"] == "Excluded peak"] == ["ft^3/s", "m^3/s"]
+    assert [row["Units"] for row in rows if row["Row type"] == "Excluded peak"] == ["ft^3/s", "m^3/s"]
 
 
 def test_screened_csv_with_no_exclusions_omits_empty_columns(tmp_path, screened_inputs):
@@ -160,8 +166,8 @@ def test_screened_csv_with_no_exclusions_omits_empty_columns(tmp_path, screened_
     rows = _read_csv(target)
     assert len(rows) == 4
     assert all(row["Row type"] == "Comparison" for row in rows)
-    assert not {"Reason", "Qualifier", "Peak units"}.intersection(rows[0])
-    assert json.loads(rows[0]["Replay settings"])["Screening log"] == log_file.name
+    assert not {"Reason", "Qualifier", "Source CSV line"}.intersection(rows[0])
+    assert all(row["Units"] == "cfs" and row["Record CSV line"] for row in rows)
 
 
 def test_empty_log_keeps_the_record_qualifier_in_markdown(tmp_path, screened_inputs):
