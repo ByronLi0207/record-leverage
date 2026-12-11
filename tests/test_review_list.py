@@ -3,8 +3,11 @@
 import csv
 from collections import defaultdict
 from datetime import date, datetime
+from itertools import combinations
+from math import log, log1p
 import os
 from pathlib import Path
+from statistics import mean
 import subprocess
 import sys
 
@@ -18,8 +21,8 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 SOURCE = "Synthetic USGS-style discharge peaks"
 SNAPSHOT = "synthetic-usgs-monthly-export.csv"
 COLUMNS = (
-    "Station ID", "Water year", "Peak date", "Record flow", "With record", "Without record",
-    "Change (%)", "Fit status", "Units", "Data source", "Original snapshot", "Model",
+    "Station ID", "Water year", "Peak date", "Record flow", "Return level with record",
+    "Return level without record", "Change (%)", "Fit status", "Units", "Data source", "Original snapshot", "Model",
     "Return period (years)", "Review threshold (%)",
 )
 LOG_HEADER = (
@@ -28,10 +31,10 @@ LOG_HEADER = (
 PEAK_HEADER = " Station_ID , WATER_YEAR , Peak_date , Peak_FLOW , Flow_Unit , QUALIFIERS \n"
 
 
-def _args(peaks, log, output, *, model="gev", threshold="15"):
+def _args(peaks, log, output, *, model="gev", threshold="15", option="--review-list"):
     return [
         str(peaks), "--exclusions-csv", str(log), "--source", SOURCE, "--snapshot", SNAPSHOT,
-        "--model", model, "--period", "100", "--min-change-pct", threshold, "--review-list", str(output),
+        "--model", model, "--period", "100", "--min-change-pct", threshold, option, str(output),
     ]
 
 
@@ -89,7 +92,7 @@ def test_monthly_review_matches_independent_gev_fits_and_raw_records(tmp_path, c
     assert "15%" in stdout.splitlines()[0]
     _assert_location(stdout, output)
     fields, rows = _review_csv(output)
-    assert fields == (*COLUMNS[:4], "Original CSV line", *COLUMNS[4:])
+    assert fields == (*COLUMNS[:4], "Original CSV line", "Record qualifiers", *COLUMNS[4:])
     assert [row["Station ID"] for row in rows] == [item[0] for item in expected]
     assert all(any(row[column] for row in rows) for column in fields)
 
@@ -104,15 +107,17 @@ def test_monthly_review_matches_independent_gev_fits_and_raw_records(tmp_path, c
         assert row["Model"] == "GEV"
         assert float(row["Return period (years)"]) == 100
         assert float(row["Review threshold (%)"]) == 15
-        assert float(row["With record"]) == pytest.approx(full, rel=5e-6)
-        assert float(row["Without record"]) == pytest.approx(withheld, rel=5e-6)
+        assert float(row["Return level with record"]) == pytest.approx(full, rel=5e-6)
+        assert float(row["Return level without record"]) == pytest.approx(withheld, rel=5e-6)
         assert float(row["Change (%)"]) == pytest.approx(change, rel=5e-6)
+        assert row["Fit status"] == "Support check passed"
         original_line = raw_lines[int(row["Original CSV line"]) - 1]
         original = dict(zip(raw_fields, next(csv.reader([original_line])), strict=True))
         assert original["monitoring_location_id"].strip() == station
         assert original["water_year"].strip() == row["Water year"]
         assert _date(original["time"].strip()) == row["Peak date"]
         assert float(original["value"].replace(",", "")) == float(row["Record flow"])
+        assert row["Record qualifiers"] == original["qualifier"].strip() == record["qualifiers"].strip()
 
 
 @pytest.fixture
@@ -132,7 +137,7 @@ def old_screened_pair(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["review.csv", "r\u00e9view.csv"])
-def test_legacy_csv_reads_under_c_locale_with_no_optional_column(tmp_path, old_screened_pair, name):
+def test_legacy_csv_reads_under_c_locale_without_source_line_header(tmp_path, old_screened_pair, name):
     output = tmp_path / name
     peaks, log = old_screened_pair
     result = subprocess.run(
@@ -148,28 +153,45 @@ def test_legacy_csv_reads_under_c_locale_with_no_optional_column(tmp_path, old_s
     else:
         assert result.stdout.splitlines()[-1].startswith("Wrote 1 review row to ")
     fields, rows = _review_csv(output)
-    assert fields == COLUMNS
+    assert fields == (*COLUMNS[:4], "Record qualifiers", *COLUMNS[4:])
     row, = rows
     assert (row["Station ID"], row["Water year"], row["Peak date"], float(row["Record flow"])) == (
         "0007", "2023", "2023-04-06", 3200.5,
     )
+    assert row["Record qualifiers"] == "ESTIMATED"
     full, withheld, change = _review_levels(distr.gum, [1250, 1430, 1710, 3200.5])
-    assert float(row["With record"]) == pytest.approx(full, rel=5e-6)
-    assert float(row["Without record"]) == pytest.approx(withheld, rel=5e-6)
+    assert float(row["Return level with record"]) == pytest.approx(full, rel=5e-6)
+    assert float(row["Return level without record"]) == pytest.approx(withheld, rel=5e-6)
     assert float(row["Change (%)"]) == pytest.approx(change, rel=5e-6)
 
 
-def test_review_markdown_keeps_run_metadata_out_of_the_table(tmp_path, old_screened_pair):
+@pytest.mark.parametrize("qualifiers", ["ESTIMATED,PROVISIONAL", ""])
+def test_review_markdown_shows_record_qualifiers_and_keeps_run_metadata_above_table(
+    tmp_path, old_screened_pair, qualifiers,
+):
+    peaks, log = old_screened_pair
+    contents = peaks.read_text(encoding="utf-8-sig")
+    peaks.write_text(contents.replace("ESTIMATED", f'"{qualifiers}"'), encoding="utf-8-sig")
     output = tmp_path / "review.md"
-    assert main(_args(*old_screened_pair, output, model="gumbel")) == 0
+    assert main(_args(peaks, log, output, model="gumbel")) == 0
     report = output.read_text(encoding="utf-8")
     for metadata in (SOURCE, SNAPSHOT, "ft^3/s", "Gumbel", "100", "15%"):
         assert metadata in report.split("| Station ID |", 1)[0]
     table = [line for line in report.splitlines() if line.startswith("| ")]
     assert len(table) == 3
-    assert table[0] == "| " + " | ".join(COLUMNS[:8]) + " |"
-    assert table[2].startswith("| 0007 | 2023 | 2023-04-06 | 3200.5 |")
+    fields = (*COLUMNS[:4], "Record qualifiers", *COLUMNS[4:8])
+    assert table[0] == "| " + " | ".join(fields) + " |"
+    assert table[2].startswith(f"| 0007 | 2023 | 2023-04-06 | 3200.5 | {qualifiers} |")
     assert not output.with_suffix(".csv").exists()
+
+    csv_output = tmp_path / "review.csv"
+    assert main(_args(peaks, log, csv_output, model="gumbel")) == 0
+    csv_fields, (row,) = _review_csv(csv_output)
+    if qualifiers:
+        assert csv_fields == (*COLUMNS[:4], "Record qualifiers", *COLUMNS[4:])
+        assert row["Record qualifiers"] == qualifiers
+    else:
+        assert csv_fields == COLUMNS
 
 
 def test_review_keeps_signed_changes_orders_by_magnitude_and_reports_unavailable(tmp_path, capsys):
@@ -194,6 +216,14 @@ def test_review_keeps_signed_changes_orders_by_magnitude_and_reports_unavailable
     assert float(rows[-1]["Change (%)"]) == pytest.approx(_review_levels(distr.gev, outside_support)[-1], rel=5e-6)
     assert rows[-1]["Fit status"] == "Descriptive only"
     assert "0007" in capsys.readouterr().out
+
+    coverage = tmp_path / "coverage.csv"
+    assert main(_args(peaks, log, coverage, threshold="5", option="--review-coverage")) == 0
+    _, rows = _review_csv(coverage)
+    assert {row["Station ID"]: row["Review status"] for row in rows} == {
+        "0007": "Unavailable", "0008": "Review (descriptive only)", "0009": "Review", "0010": "Review",
+    }
+    assert float(rows[-1]["Change (%)"]) < 0
 
 
 def test_review_above_all_changes_writes_only_the_csv_header(tmp_path, capsys, old_screened_pair):
@@ -263,3 +293,92 @@ def test_review_rejects_invalid_original_peak_lines(tmp_path, capsys, old_screen
     message = capsys.readouterr().err
     assert str(peaks) in message and "line 7" in message and "source_line" in message and error in message
     assert not output.exists()
+
+
+def test_coverage_archives_every_station_when_no_station_meets_threshold(tmp_path, capsys):
+    peaks = EXAMPLES / "synthetic-usgs-monthly-peaks.csv"
+    exclusions = EXAMPLES / "synthetic-usgs-monthly-exclusions.csv"
+    output = tmp_path / "coverage.md"
+
+    assert main(_args(peaks, exclusions, output, threshold="30", option="--review-coverage")) == 0
+    stdout = capsys.readouterr().out
+    assert stdout.splitlines()[0] == "0 of 3 screened stations meet the 30% review threshold (GEV, 100 years)."
+    _assert_location(stdout, output)
+    report = output.read_text(encoding="utf-8")
+    context, table = report.split("| Station ID |", 1)
+    for item in (peaks.name, exclusions.name, SNAPSHOT, SOURCE, "ft^3/s", "100 years", "L-moments", "Record Leverage"):
+        assert item in context and item not in table
+    rows = [line.split(" | ") for line in table.splitlines() if line.startswith("| USGS-DEMO-")]
+    assert [row[:4] for row in rows] == [
+        ["| USGS-DEMO-001", "34", "None", "1"],
+        ["| USGS-DEMO-002", "33", "2007", "1"],
+        ["| USGS-DEMO-003", "34", "None", "0"],
+    ]
+    assert all(row[-1] == "Below threshold |" for row in rows)
+    assert not output.with_suffix(".csv").exists()
+
+
+def test_coverage_csv_includes_exclusion_only_station_and_matches_independent_gumbel_estimate(
+    tmp_path, old_screened_pair,
+):
+    peaks, exclusions = old_screened_pair
+    exclusions.write_text(
+        LOG_HEADER + '0007,2017,04/09/2017,"1,200",ft^3/s,HISTORIC,12,Historic peak\n'
+        + "0003,2023,04/06/2023,888,ft^3/s,MAXDAILYMEAN,13,Daily maximum\n",
+        encoding="utf-8-sig",
+    )
+    output = tmp_path / "coverage.csv"
+    result = subprocess.run(
+        [sys.executable, "-c", "from record_leverage.cli import main; raise SystemExit(main())",
+         *_args(peaks.name, exclusions.name, output.name, model="gumbel", option="--review-coverage")],
+        cwd=tmp_path,
+        env={**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"},
+        capture_output=True, encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stderr
+    assert "1 of 2 screened stations meets the 15% review threshold" in result.stdout.splitlines()[0]
+    _assert_location(result.stdout, Path(output.name))
+    fields, (excluded, reviewed) = _review_csv(output)
+    assert fields == ("Station ID", "Peaks kept", "Missing water years", "Peaks excluded", "Change (%)",
+                      "Review status", "Run settings")
+    assert [excluded[key] for key in fields[:-1]] == ["0003", "0", "Unavailable", "1", "", "Unavailable"]
+    assert [reviewed[key] for key in fields[:4]] == ["0007", "4", "None", "1"]
+    assert reviewed["Review status"] == "Review"
+    assert not reviewed["Run settings"]
+    for setting in ("ft^3/s", "Gumbel", "100", "15", "peaks.csv", "exclusions.csv", SNAPSHOT, "Record Leverage"):
+        assert setting in excluded["Run settings"]
+
+    # The second sample L-moment is half the mean distance over all unordered pairs.
+    def gumbel_level(values):
+        scale = mean(abs(left - right) for left, right in combinations(values, 2)) / (2 * log(2))
+        return mean(values) + scale * (-log(-log1p(-1 / 100)) - 0.5772156649015329)
+
+    values = [1250, 1430, 1710, 3200.5]
+    full, without = gumbel_level(values), gumbel_level(values[:-1])
+    assert float(reviewed["Change (%)"]) == pytest.approx(100 * (full - without) / without, rel=1e-9)
+
+
+def test_coverage_can_archive_a_run_with_no_retained_peaks(tmp_path, capsys):
+    peaks = tmp_path / "peaks.csv"
+    peaks.write_text(PEAK_HEADER, encoding="utf-8-sig")
+    exclusions = tmp_path / "exclusions.csv"
+    exclusions.write_text(LOG_HEADER + "0007,2019,04/10/2019,1400,ft^3/s,HISTORIC,9,Historic peak\n",
+                          encoding="utf-8-sig")
+    output = tmp_path / "coverage.csv"
+    args = _args(peaks, exclusions, output, option="--review-coverage")
+
+    assert main(args) == 0
+    stdout = capsys.readouterr().out
+    assert "0 of 1 screened stations" in stdout
+    assert "0007: no peaks kept" in stdout
+    fields, (row,) = _review_csv(output)
+    assert "Change (%)" not in fields
+    assert [row[key] for key in fields[:-1]] == ["0007", "0", "Unavailable", "1", "Unavailable"]
+    assert "ft^3/s" in row["Run settings"]
+
+    previous = output.read_bytes()
+    exclusions.write_text(LOG_HEADER, encoding="utf-8-sig")
+    assert main(args) == 2
+    message = capsys.readouterr().err
+    assert str(peaks) in message and str(exclusions) in message and "no stations found" in message
+    assert output.read_bytes() == previous

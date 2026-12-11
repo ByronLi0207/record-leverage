@@ -1,5 +1,6 @@
-"""Write a thresholded review list from screened annual discharge peaks."""
+"""Write review and coverage tables from screened annual discharge peaks."""
 
+from collections import Counter
 import csv
 from importlib.metadata import version
 from math import isfinite
@@ -11,31 +12,45 @@ import numpy as np
 from .audit import _moment_comparisons
 from .data import read_annual_groups, read_peak_exclusions
 from .handoff import _md_cell
+from .summary_csv import format_missing_years
 
 
 _COLUMNS = ("Station ID", "Water year", "Peak date", "Record flow", "Original CSV line",
-            "With record", "Without record", "Change (%)", "Fit status")
+            "Record qualifiers", "Return level with record", "Return level without record", "Change (%)", "Fit status")
+_COVERAGE_COLUMNS = ("Station ID", "Peaks kept", "Missing water years", "Peaks excluded", "Change (%)", "Review status")
 
 
 def write_review_list(
     path: Path, peaks: Path, exclusions: Path, *, source: str, snapshot: str,
-    model: str, period: float, threshold: float,
+    model: str, period: float, threshold: float, coverage: bool = False,
 ) -> tuple[int, str, list[str]]:
-    """Write one review row per qualifying station, ordered by absolute percent change."""
+    """Write the priority list or a receipt covering every station in the inputs."""
     if path.is_symlink() or (path.exists() and (
         not path.is_file() or any(path.samefile(input_path) for input_path in (peaks, exclusions))
     )):
-        raise ValueError(f"{path}: choose a regular --review-list file separate from both input CSVs.")
+        option = "--review-coverage" if coverage else "--review-list"
+        raise ValueError(f"{path}: choose a regular {option} file separate from both input CSVs.")
 
     groups = read_annual_groups(peaks, "peak_flow", station_column="station_id", year_column="water_year",
                                 date_column="peak_date", allow_slash_dates=True, include_qualifiers=True,
-                                screened_review=True)
+                                screened_review=True, allow_empty=coverage)
     screened_out = read_peak_exclusions(exclusions)
     excluded_lines = {peak.source_line for peak in screened_out}
-    units = next(iter(groups.values()))[0].units
+    units = next((annual_peaks[0].units for annual_peaks in groups.values()), None)
+    if units is None:
+        logged_units = {peak.units for peak in screened_out if peak.units}
+        units = next(iter(logged_units)) if len(logged_units) == 1 else "Unavailable"
+    stations = groups
+    if coverage:
+        excluded_counts = Counter(peak.station for peak in screened_out)
+        stations = {station: groups.get(station, []) for station in sorted(groups.keys() | excluded_counts.keys())}
+        if not stations:
+            raise ValueError(f"{peaks} and {exclusions}: no stations found. Use the screened peaks and "
+                             "exclusion log from a screening run with at least one station.")
     rows, unavailable = [], []
+    coverage_rows = []
     label = "GEV" if model == "gev" else "Gumbel"
-    for station, annual_peaks in groups.items():
+    for station, annual_peaks in stations.items():
         for peak in annual_peaks:
             if peak.units.casefold() != units.casefold():
                 raise ValueError(f"{peaks}: CSV line {peak.line}, column 'flow_unit': found {peak.units!r}, "
@@ -44,6 +59,18 @@ def write_review_list(
                 raise ValueError(f"{peaks}: CSV line {peak.line}, column 'source_line': original line "
                                  f"{peak.source_line} also appears in {exclusions}. Use the two CSVs from the "
                                  "same screening run and keep each original line in only one file.")
+        if coverage:
+            years = {peak.year for peak in annual_peaks}
+            missing = "Unavailable"
+            if years:
+                gaps = [year for year in range(min(years), max(years) + 1) if year not in years]
+                missing = format_missing_years(gaps, ", ") or "None"
+            receipt = {"Station ID": station, "Peaks kept": len(annual_peaks), "Missing water years": missing,
+                       "Peaks excluded": excluded_counts[station], "Change (%)": None, "Review status": "Unavailable"}
+            coverage_rows.append(receipt)
+        if not annual_peaks:
+            unavailable.append(f"{station}: no peaks kept.")
+            continue
         if len(annual_peaks) < 4:
             unavailable.append(f"{station}: provide at least four annual peaks.")
             continue
@@ -60,36 +87,53 @@ def write_review_list(
         if not isfinite(percent):
             unavailable.append(f"{station}: percent change is undefined for this level without the record.")
             continue
-        if abs(percent) >= threshold:
+        meets_threshold = abs(percent) >= threshold
+        support_ok = fit["support_ok"] and fit["withheld_support_ok"]
+        if coverage:
+            status = "Review" if meets_threshold else "Below threshold"
+            if not support_ok:
+                status += " (descriptive only)"
+            receipt.update({"Change (%)": percent, "Review status": status})
+        if meets_threshold:
             rows.append({
                 "Station ID": station, "Water year": record.year, "Peak date": record.date,
                 "Record flow": record.value, "Original CSV line": record.source_line,
-                "With record": fit["before"], "Without record": after, "Change (%)": percent,
-                "Fit status": "OK" if fit["support_ok"] and fit["withheld_support_ok"] else "Descriptive only",
+                "Record qualifiers": record.qualifiers, "Return level with record": fit["before"],
+                "Return level without record": after, "Change (%)": percent,
+                "Fit status": "Support check passed" if support_ok else "Descriptive only",
             })
 
     rows.sort(key=lambda row: (-abs(row["Change (%)"]), row["Station ID"]))
     verb = "meets" if len(rows) == 1 else "meet"
-    summary = (f"{len(rows)} of {len(groups)} screened stations {verb} the {threshold:g}% review threshold "
+    summary = (f"{len(rows)} of {len(stations)} screened stations {verb} the {threshold:g}% review threshold "
                f"({label}, {period:g} years).")
     if rows:
         largest = rows[0]
         note = " (descriptive only)" if largest["Fit status"] == "Descriptive only" else ""
         summary += f" Largest change is {largest['Change (%)']:+.6g}% at {largest['Station ID']}{note}."
-    fields = [name for name in _COLUMNS if name != "Original CSV line" or any(row[name] for row in rows)]
     metadata = {"Units": units, "Data source": source, "Original snapshot": snapshot, "Model": label,
                 "Return period (years)": period, "Review threshold (%)": threshold}
     markdown = path.suffix.lower() == ".md"
+    if coverage:
+        rows = coverage_rows
+        fields = [name for name in _COVERAGE_COLUMNS if name != "Change (%)" or markdown
+                  or any(row[name] is not None for row in rows)]
+    else:
+        optional = {"Original CSV line"} if markdown else {"Original CSV line", "Record qualifiers"}
+        fields = [name for name in _COLUMNS if name not in optional or any(row[name] for row in rows)]
     with TemporaryDirectory(dir=path.parent) as folder:
         temporary = Path(folder) / path.name
         with temporary.open("w", newline="", encoding="utf-8" if markdown else "utf-8-sig") as stream:
             if markdown:
-                print("# Annual peak review list\n", summary, sep="\n", file=stream)
+                title = "Annual peak review coverage" if coverage else "Annual peak review list"
+                print(f"# {title}\n", summary, sep="\n", file=stream)
                 print(f"\nSource {_md_cell(source)} · Original snapshot {_md_cell(snapshot)}", file=stream)
                 print(f"Screened CSV {_md_cell(peaks.name)} · Screening log {_md_cell(exclusions.name)} "
                       f"({len(screened_out)} excluded peaks)", file=stream)
-                print(f"Flows in {_md_cell(units)}. Fits use L-moments. "
-                      f"Record Leverage {version('record-leverage')}.", file=stream)
+                flow_note = f"Flows in {_md_cell(units)}."
+                if not groups:
+                    flow_note = f"No flows were kept. Exclusion log units: {_md_cell(units)}."
+                print(f"{flow_note} Fits use L-moments. Record Leverage {version('record-leverage')}.", file=stream)
                 if rows:
                     print("\n| " + " | ".join(fields) + " |", file=stream)
                     print("| " + " | ".join("---" for _ in fields) + " |", file=stream)
@@ -97,10 +141,21 @@ def write_review_list(
                         print("| " + " | ".join(_md_cell(row[key]) for key in fields) + " |", file=stream)
                     print("\nChange (%) uses the level without the record as its baseline. "
                           "Descriptive only means at least one fit excludes an observed value.", file=stream)
+                    if coverage:
+                        print("Missing years span the first and last retained water years at each station. "
+                              "Excluded counts cover every row in the screening log.", file=stream)
                 if unavailable:
                     print("\nStations without a percent change\n", file=stream)
                     for reason in unavailable:
                         print(f"- {_md_cell(reason)}", file=stream)
+            elif coverage:
+                settings = {**metadata, "Screened CSV": peaks.name, "Screening log": exclusions.name,
+                            "Fit method": "L-moments", "Record Leverage version": version("record-leverage")}
+                context = " · ".join(f"{name}: {value}" for name, value in settings.items())
+                writer = csv.DictWriter(stream, [*fields, "Run settings"], extrasaction="ignore")
+                writer.writeheader()
+                writer.writerow({**rows[0], "Run settings": context})
+                writer.writerows(rows[1:])
             else:
                 writer = csv.DictWriter(stream, [*fields, *metadata], extrasaction="ignore")
                 writer.writeheader()

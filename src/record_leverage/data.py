@@ -228,7 +228,7 @@ def read_sample_rows(path: Path, column: str) -> list[SampleRow]:
 def read_annual_groups(
     path: Path, column: str, *, station_column: str | None, year_column: str | None, date_column: str | None,
     allow_slash_dates: bool = False, include_qualifiers: bool = False,
-    screened_review: bool = False,
+    screened_review: bool = False, allow_empty: bool = False,
 ) -> dict[str, list[AnnualPeak]]:
     """Read annual peaks in source order, with one retained peak per station and year."""
     groups: dict[str, list[AnnualPeak]] = {}
@@ -304,7 +304,7 @@ def read_annual_groups(
                 groups.setdefault(station, []).append(
                     AnnualPeak(peak.value, peak.line, year, stamp, qualifiers, units, source_line)
                 )
-            if not groups:
+            if not groups and not allow_empty:
                 raise ValueError(f"CSV line {header_line}, column {column!r}: no retained peaks. "
                                  "Add rows with finite annual peak values.")
         if year_column is not None and date_column is not None:

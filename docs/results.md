@@ -237,16 +237,44 @@ Wrote 2 review rows to priority.md.
 
 The report gives the model, period, threshold and source above the table. Flows here are in ft^3/s.
 
-| Station ID | Water year | Peak date | Record flow | Original CSV line | With record | Without record | Change (%) | Fit status |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| USGS-DEMO-002 | 1999 | 1998-11-16 | 7970.9 | 83 | 7444.28 | 5803.19 | 28.2791 | OK |
-| USGS-DEMO-001 | 2012 | 2011-11-10 | 23420 | 45 | 25976 | 20998.4 | 23.7046 | OK |
+| Station ID | Water year | Peak date | Record flow | Original CSV line | Record qualifiers | Return level with record | Return level without record | Change (%) | Fit status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| USGS-DEMO-002 | 1999 | 1998-11-16 | 7970.9 | 83 |  | 7444.28 | 5803.19 | 28.2791 | Support check passed |
+| USGS-DEMO-001 | 2012 | 2011-11-10 | 23420 | 45 | ESTIMATED | 25976 | 20998.4 | 23.7046 | Support check passed |
 
-Rows are sorted by the absolute percent change before rounding, with station ID breaking ties. A positive change means the fitted level rose with the record for a positive baseline. The calculation divides the signed change by the level without the record. Each fit uses L-moments. A fit that excludes an observed value is marked **Descriptive only**. The command names stations whose percent change is unavailable, including those with fewer than four peaks or a zero baseline.
+Rows are sorted by the absolute percent change before rounding, with station ID breaking ties. A positive change means the fitted level rose with the record for a positive baseline. The calculation divides the signed change by the level without the record. Each fit uses L-moments. **Support check passed** means both fits cover the observations they used. A fit that excludes an observed value is marked **Descriptive only**. The command names stations whose percent change is unavailable, including those with fewer than four peaks or a zero baseline.
 
-Choose `--review-list priority.csv` for a UTF-8 spreadsheet export. Each CSV row carries the units, source, snapshot and comparison settings so it can be forwarded on its own. In Excel, import **Station ID** as Text to keep leading zeros. When the screener includes `source_line`, **Original CSV line** points into the raw export. You can also find a peak with its station ID, water year, date and flow.
+Choose `--review-list priority.csv` for a UTF-8 spreadsheet export. Each CSV row carries the units, source, snapshot and comparison settings so it can be forwarded on its own. In Excel, import **Station ID** as Text to keep leading zeros. When the screener includes `source_line`, **Original CSV line** points into the raw export. You can also find a peak with its station ID, water year, date and flow. **Record qualifiers** carries the codes from the retained record row. The CSV skips that column when every listed record has a blank qualifier.
 
 Use `station_id`, `water_year`, `peak_date`, `peak_flow`, `flow_unit` and `qualifiers` in the screened CSV. Use one flow unit throughout and leave qualifier values blank if needed. Header case and surrounding spaces are ignored. Dates can be `YYYY-MM-DD`, `M/D/YYYY` (month first) or `YYYY/M/D`. Quote thousands separators, as in `"1,250.5"`, and use a decimal point. If all peaks were kept, use an exclusions CSV with just the header.
+
+### Save a station coverage receipt
+
+Use `--review-coverage` to archive one row for every station in the screened peaks or the exclusion log. The receipt keeps stations below the review threshold and stations without enough data for a fit.
+
+This example uses the same invented USGS-style data as the review list. The 30% threshold leaves no station on the review list.
+
+```sh
+record-leverage examples/synthetic-usgs-monthly-peaks.csv \
+  --exclusions-csv examples/synthetic-usgs-monthly-exclusions.csv \
+  --source 'Synthetic USGS-style discharge peaks' --snapshot synthetic-usgs-monthly-export.csv \
+  --model gev --period 100 --min-change-pct 30 --review-coverage coverage.md
+```
+
+```text
+0 of 3 screened stations meet the 30% review threshold (GEV, 100 years).
+Wrote 3 coverage rows to coverage.md.
+```
+
+| Station ID | Peaks kept | Missing water years | Peaks excluded | Change (%) | Review status |
+| --- | --- | --- | --- | --- | --- |
+| USGS-DEMO-001 | 34 | None | 1 | 23.7046 | Below threshold |
+| USGS-DEMO-002 | 33 | 2007 | 1 | 28.2791 | Below threshold |
+| USGS-DEMO-003 | 34 | None | 0 | 8.14214 | Below threshold |
+
+Missing years are gaps from a station's first retained water year through its last. The exclusion count includes every row logged for that station, even outside that span. A station with no retained peaks shows **Unavailable** for missing years and review status. A station qualifies for **Review** when the absolute percent change reaches the threshold. The status adds **descriptive only** when a fit excludes an observation it used.
+
+The Markdown receipt lists units, input files and settings above the table. Choose `--review-coverage coverage.csv` for a UTF-8 spreadsheet export. Its **Run settings** cell records those details on the first row. In Excel, import **Station ID** as Text to keep leading zeros.
 
 ### Match a measurement grid
 

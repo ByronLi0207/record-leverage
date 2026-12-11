@@ -180,10 +180,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                              help="write a report-ready .csv or .md with --units and --source")
     file_output.add_argument("--review-list", type=Path, metavar="FILE",
                              help="write a .csv or .md list of screened stations over a change threshold")
+    file_output.add_argument("--review-coverage", type=Path, metavar="FILE",
+                             help="write a .csv or .md receipt for every screened station")
     parser.add_argument("--exclusions-csv", type=Path, metavar="FILE",
-                        help="screening log for an annual --handoff or --review-list")
+                        help="screening log for --handoff, --review-list or --review-coverage")
     parser.add_argument("--units", help="units of the peak values for --handoff (for example, cfs)")
-    parser.add_argument("--source", help="data source to cite in a handoff or review list")
+    parser.add_argument("--source", help="data source to cite in a handoff or review report")
     parser.add_argument("--station-column", help="group annual peaks by the station in this column")
     parser.add_argument("--year-column", help="read annual block years from this column and check for gaps")
     parser.add_argument("--date-column", help="date column with --daily (default: date) or with "
@@ -193,10 +195,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="print the full report as JSON")
     output.add_argument("--text", dest="output", action="store_const", const="text",
                         help="print the short summary (default)")
-    review = parser.add_argument_group("screened annual discharge review list")
-    review.add_argument("--model", type=str.lower, choices=("gev", "gumbel"), help="model to fit for --review-list")
+    review = parser.add_argument_group("screened annual discharge review")
+    review.add_argument("--model", type=str.lower, choices=("gev", "gumbel"), help="model to fit for a review report")
     review.add_argument("--min-change-pct", type=float, metavar="PERCENT",
-                        help="minimum absolute percent change for --review-list")
+                        help="minimum absolute percent change to flag for review")
     review.add_argument("--snapshot", help="file name or identifier of the original discharge export")
     daily = parser.add_argument_group("daily readings")
     daily.add_argument("--daily", action="store_true", help="form block maxima from dated daily readings")
@@ -218,19 +220,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         report_file = args.handoff
         units = (args.units or "").strip()
         data_source = (args.source or "").strip()
-        if args.review_list is not None:
-            if args.review_list.suffix.lower() not in {".csv", ".md"}:
-                raise ValueError(f"{args.review_list}: choose a .csv or .md output file for --review-list.")
+        coverage = args.review_coverage is not None
+        review_file = args.review_coverage if coverage else args.review_list
+        if review_file is not None:
+            option = "--review-coverage" if coverage else "--review-list"
+            if review_file.suffix.lower() not in {".csv", ".md"}:
+                raise ValueError(f"{review_file}: choose a .csv or .md output file for {option}.")
             snapshot = (args.snapshot or "").strip()
             if args.exclusions_csv is None or not data_source or not snapshot:
-                raise ValueError("--review-list requires --exclusions-csv, --source and --snapshot.")
+                raise ValueError(f"{option} requires --exclusions-csv, --source and --snapshot.")
             if args.model is None:
-                raise ValueError("--review-list requires --model gev or --model gumbel.")
+                raise ValueError(f"{option} requires --model gev or --model gumbel.")
             if not args.period or len(args.period) != 1 or not math.isfinite(args.period[0]) or args.period[0] <= 1:
-                raise ValueError("--review-list requires one finite --period greater than 1, such as --period 100.")
+                raise ValueError(f"{option} requires one finite --period greater than 1, such as --period 100.")
             threshold = args.min_change_pct
             if threshold is None or not math.isfinite(threshold) or threshold < 0:
-                raise ValueError("--review-list requires a finite nonnegative --min-change-pct, such as 15.")
+                raise ValueError(f"{option} requires a finite nonnegative --min-change-pct, such as 15.")
             unsupported = {
                 "--daily": args.daily or args.season_months is not None or args.min_coverage is not None,
                 "--json": args.output == "json",
@@ -244,23 +249,24 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )),
             }
             if used := [name for name, enabled in unsupported.items() if enabled]:
-                raise ValueError("--review-list reads screened discharge CSVs and uses L-moment fits. "
+                raise ValueError(f"{option} reads screened discharge CSVs and uses L-moment fits. "
                                  f"Remove {', '.join(used)}.")
             count, conclusion, unavailable = write_review_list(
-                args.review_list, args.csv, args.exclusions_csv, source=data_source, snapshot=snapshot,
-                model=args.model, period=args.period[0], threshold=threshold,
+                review_file, args.csv, args.exclusions_csv, source=data_source, snapshot=snapshot,
+                model=args.model, period=args.period[0], threshold=threshold, coverage=coverage,
             )
             lines = [conclusion]
             if unavailable:
                 lines.append("Stations without a percent change: " + " ".join(unavailable))
-            lines.append(f"Wrote {count} review {'row' if count == 1 else 'rows'} to {args.review_list}.")
+            kind = "coverage" if coverage else "review"
+            lines.append(f"Wrote {count} {kind} {'row' if count == 1 else 'rows'} to {review_file}.")
             message = "\n".join(lines)
             if encoding := sys.stdout.encoding:
                 message = message.encode(encoding, errors="backslashreplace").decode(encoding)
             print(message)
             return 0
         if args.model is not None or args.min_change_pct is not None or args.snapshot is not None:
-            raise ValueError("--model, --min-change-pct and --snapshot require --review-list FILE.")
+            raise ValueError("--model, --min-change-pct and --snapshot require --review-list or --review-coverage.")
         if report_file is not None:
             if report_file.suffix.lower() not in {".csv", ".md"}:
                 raise ValueError(f"{report_file}: choose a .csv or .md output file for --handoff.")

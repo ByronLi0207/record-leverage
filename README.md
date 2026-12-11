@@ -57,7 +57,7 @@ Run these commands from the cloned repository root with the installation environ
 | Compare return periods in JSON | `record-leverage validation/kamloops-summer-maxima.csv --seed 26012021 --json` | [Several periods](docs/results.md#compare-several-return-periods) |
 | Check the Potomac record flood | `record-leverage examples/potomac-peaks.csv --column peak_cfs --period 50 --seed 17` | [Potomac flood peaks](docs/case-potomac.md#try-the-bundled-peaks) |
 
-See the [multi-station handoff with a screening log](docs/results.md#include-qualifiers-and-screening-exclusions) and the [prioritized peak review list](docs/results.md#prioritize-peaks-for-review).
+See the [multi-station handoff with a screening log](docs/results.md#include-qualifiers-and-screening-exclusions), the [prioritized peak review list](docs/results.md#prioritize-peaks-for-review) and the [station coverage receipt](docs/results.md#save-a-station-coverage-receipt).
 
 The [usage guide](docs/results.md#command-line-example) has full commands and sample output.
 
